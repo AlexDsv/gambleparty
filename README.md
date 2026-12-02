@@ -2,17 +2,17 @@
 
 Des duels éclair entre potes, chacun chez soi. Un joueur crée un salon et envoie le lien. À chaque manche, deux joueurs s'affrontent dans un mini-jeu pendant que les autres misent leurs jetons sur le vainqueur.
 
-## Les 26 mini-jeux
+## Les 39 mini-jeux
 
 | Famille | Jeux |
 |---|---|
-| Vitesse | Feu vert, Le Chapardeur, Tir à la corde, Chasse aux cibles, Tape-taupe, Dactylo |
-| Sang-froid | La Bombe, Le Grand Bluff, Le Dé maudit, Chifoumi, Tirs au but |
-| Cerveau | Calcul éclair, L'intrus, Couleur piège, Bug de mémoire, Mémoire des chiffres, Ordre des nombres, Anagramme |
-| Adresse | Le Chrono, Avion en papier, Tir à la cible, La Tour, Coup d'œil, Pile au centre |
-| Créatif | Duel de dessin, Punchline |
+| Vitesse | Feu vert, Le Chapardeur, Tir à la corde, Chasse aux cibles, Tape-taupe, Dactylo, Dégaine !, Flèches folles, Jeu des différences |
+| Sang-froid | La Bombe, Le Grand Bluff, Le Dé maudit, Chifoumi, Tirs au but, Bataille de jetons, Poker éclair |
+| Cerveau | Calcul éclair, L'intrus, Couleur piège, Bug de mémoire, Mémoire des chiffres, Ordre des nombres, Anagramme, Suite logique, Drapeaux, Estimations, Calcul en cascade |
+| Adresse | Le Chrono, Avion en papier, Tir à la cible, La Tour, Coup d'œil, Pile au centre, Cercle parfait, Fil électrique, Le Métronome |
+| Créatif | Duel de dessin, Punchline, Mime en emojis |
 
-Les jeux créatifs se départagent au vote : les deux créations sont montrées anonymement, les spectateurs votent, puis les auteurs sont révélés. Ils ne sont tirés que s'il y a au moins un spectateur.
+Les jeux créatifs se départagent au vote des spectateurs, sur des créations anonymes : vote pour la meilleure (dessin, punchline) ou devinette du titre mimé (Mime en emojis). Ils ne sont tirés que s'il y a au moins un spectateur.
 
 ## Modes
 
@@ -49,7 +49,7 @@ Sur l'offre gratuite, le serveur s'endort après 15 minutes sans visite : la pre
 | Fichier | Rôle |
 |---|---|
 | `server.js` | Salons, déroulé des manches, paris, équipes, attente des joueurs prêts, reconnexion |
-| `shared/games.js` | Les 26 mini-jeux : consignes, arbitrage, points, et le bot d'entraînement. Utilisé à la fois par le serveur et par le navigateur |
+| `shared/games.js` | Les 39 mini-jeux : consignes, arbitrage, points, et le bot d'entraînement. Utilisé à la fois par le serveur et par le navigateur |
 | `public/index.html` | Page unique |
 | `public/app.js` | Écrans, scènes animées des mini-jeux, atelier, moteur local contre le bot |
 | `public/style.css` | Le style (thème sombre violet) |
@@ -67,6 +67,7 @@ L'atelier et l'essai des règles utilisent le même fichier `shared/games.js`, j
    - `timeout(pub, priv)` : durée maximale de la manche, en millisecondes.
    - `score(pub, priv, subs)` : `subs` contient les deux réponses. Renvoie `{ pts: [0|1, 0|1], info }`.
    - `bot(pub, priv)` : renvoie `{ delay, data }`, la réponse du bot d'entraînement.
+   - `secret(pub, priv)` (facultatif) : renvoie `[infoA, infoB]`, envoyée uniquement au duelliste concerné (carte du Poker, titre du Mime).
    - `events(pub, priv)` (facultatif) : liste de `{ at, type, data }` envoyés pendant la manche (explosion de la bombe, lancers du dé…).
 2. Dans `public/app.js`, ajoute une entrée du même nom à `CG` :
    - `prompt(arene, pub)` : dessine la scène et appelle `dsend({...})` avec la réponse du joueur.

@@ -182,6 +182,8 @@ function nextDuelRound(room) {
   const { pub: p, priv } = g.prompt(d.r);
   Object.assign(d, { prompt: p, priv, state: 'round' });
   io.to(room.code).emit('duel:prompt', { r: d.r, prompt: p, score: d.score });
+  // Information secrète : chaque duelliste ne reçoit que la sienne (carte, titre à mimer…)
+  if (g.secret) g.secret(p, priv).forEach((data, i) => { const pl = byId(room, i ? c.b : c.a); if (pl && pl.socketId) io.to(pl.socketId).emit('duel:secret', { r: d.r, data }); });
   if (g.events) g.events(p, priv).forEach(ev => room.timers.push(setTimeout(() => io.to(room.code).emit('duel:event', { type: ev.type, r: d.r, data: ev.data }), ev.at)));
   room.timer = setTimeout(() => endDuelRound(room), g.timeout(p, priv));
 }
@@ -207,7 +209,8 @@ function startVote(room) {
   d.voters = spectators(room).map(p => p.id);
   d.ballots = {};
   d.state = 'voting';
-  io.to(room.code).emit('duel:vote', { r: d.r, entries: d.order.map(i => d.entries[i]), voters: d.voters, sec: g.voteSec });
+  const shown = d.order.map(i => (g.voteEntry ? g.voteEntry(d.entries[i], d.priv, i) : d.entries[i]));
+  io.to(room.code).emit('duel:vote', { r: d.r, entries: shown, voters: d.voters, sec: g.voteSec, mode: g.voteMode || 'pick' });
   if (!d.voters.length) return endVote(room);
   room.timer = setTimeout(() => endVote(room), g.voteSec * 1000 + 1500);
 }
@@ -216,10 +219,12 @@ function endVote(room) {
   if (!d || d.state !== 'voting') return;
   clearTimers(room);
   d.state = 'between';
-  const { votes, w, coin } = tally(d.order, d.entries, Object.values(d.ballots));
+  const g = GAMES[c.gameId];
+  const { votes, w, coin } = (g.tallyVotes || tally)(d.order, d.entries, Object.values(d.ballots), d.priv);
   if (coin) c.coin = true;
   d.score = [w === 0 ? 1 : 0, w === 1 ? 1 : 0];
-  io.to(room.code).emit('duel:round', { r: d.r, pts: d.score, info: { entries: d.entries, votes, order: d.order }, score: d.score, w, coin });
+  const info = { entries: d.entries, votes, order: d.order, ...(g.voteInfo ? g.voteInfo(d.priv) : {}) };
+  io.to(room.code).emit('duel:round', { r: d.r, pts: d.score, info, score: d.score, w, coin });
   room.timer = setTimeout(() => endDuel(room, w), T.between + 3000);
 }
 
@@ -438,8 +443,13 @@ io.on('connection', socket => {
     if (!room || room.phase !== 'duel') return;
     const d = room.cur.duel;
     if (!d || d.state !== 'voting' || !d.voters.includes(me.id) || d.ballots[me.id] != null) return;
-    if (!data || (data.k !== 0 && data.k !== 1)) return;
-    d.ballots[me.id] = data.k;
+    if (GAMES[room.cur.gameId].voteMode === 'guess') {
+      if (!data || !Array.isArray(data.g) || data.g.length !== 2) return;
+      d.ballots[me.id] = data.g.map(x => ([0, 1, 2, 3].includes(x) ? x : null));
+    } else {
+      if (!data || (data.k !== 0 && data.k !== 1)) return;
+      d.ballots[me.id] = data.k;
+    }
     io.to(room.code).emit('duel:voted', { r: d.r, n: Object.keys(d.ballots).length });
     if (d.voters.every(id => d.ballots[id] != null || !byId(room, id)?.connected)) endVote(room);
   });
