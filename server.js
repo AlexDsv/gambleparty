@@ -1,4 +1,4 @@
-// Duel Fiesta en ligne : serveur de salons (Express + Socket.io).
+// Gamble Party : serveur de salons (Express + Socket.io).
 // Le serveur est l'arbitre : il tire les duels, les mini-jeux, gère les paris
 // et attribue les points. Les navigateurs ne font qu'afficher et envoyer des actions.
 
@@ -7,20 +7,21 @@ const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
-const { GAMES, CATS, catalog, rnd, pick, shuffle } = require('./games');
+const { GAMES, CATS, catalog, decide, rnd, pick, shuffle } = require('./shared/games');
 
 const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/shared', express.static(path.join(__dirname, 'shared')));
 app.get('/health', (req, res) => res.send('ok'));
 const server = http.createServer(app);
 const io = new Server(server);
 const PORT = process.env.PORT || 3000;
 
-const COLORS = ['#e63a2e', '#2d5bff', '#0e9f6e', '#8b3dff', '#f07800', '#0096a8', '#e5338f', '#7a4b22', '#3b3f52', '#5f7f00'];
-const CURSES = ['Interdit de dire un prénom', 'Interdit de jurer', 'Interdit de poser une question', 'Interdit de dire oui ou non', 'Parler avec un accent', 'Lever la main (en vidéo) avant de parler', 'Interdit de rire', 'Finir chaque phrase par « capitaine »'];
+const COLORS = ['#e5493a', '#4a7cf0', '#2fb36b', '#9b5cf6', '#f08a24', '#14a3b8', '#e2468f', '#c9a227', '#7f9a4b', '#d9643a'];
 const FORFEITS = ['Chanter 20 secondes au micro', 'Faire 10 pompes devant la caméra', 'Porter un nouveau surnom jusqu\'à la fin de la soirée', 'Imiter un animal pendant 30 secondes', 'Changer sa photo de profil pour 24 h', 'Parler en rimes pendant 2 minutes'];
 // Durées des phases, en millisecondes
-const T = { bets: 20000, sides: 15000, reveal: 5500, teampick: 20000, result: 11000, countdown: 3500 };
+// La phase « règles » attend que tout le monde soit prêt ; ready n'est qu'une sécurité.
+const T = { bets: 20000, ready: 120000, teampick: 20000, result: 11000, countdown: 3500, between: 3200 };
 const MAX_PLAYERS = 10;
 
 const rooms = new Map();
@@ -41,7 +42,7 @@ function makeRoom() {
     code: newCode(), hostId: null, players: [], nextId: 1,
     phase: 'lobby', deadline: null, timer: null, timers: [], tugInt: null,
     round: 0, deck: [], lastPair: '', cur: null, teamScore: [0, 0], final: null, emptySince: null,
-    settings: { mode: 'bet', rounds: 8, punish: true, forfeits: FORFEITS.map(t => ({ t, on: true })), curses: true, pen: 'gage', teamParty: false, cats: Object.keys(CATS) },
+    settings: { mode: 'bet', rounds: 8, punish: true, forfeits: FORFEITS.map(t => ({ t, on: true })), cats: Object.keys(CATS) },
   };
   rooms.set(room.code, room);
   return room;
@@ -59,7 +60,7 @@ function addPlayer(room, name) {
   const p = {
     id: room.nextId++, token: crypto.randomBytes(12).toString('hex'), name: uniqueName(room, name),
     color: COLORS.find(c => !used.includes(c)) || pick(COLORS), team: t0 <= t1 ? 0 : 1,
-    coins: 12, sips: 0, wins: 0, played: room.players.length ? Math.min(...room.players.map(q => q.played)) : 0,
+    coins: 12, wins: 0, played: room.players.length ? Math.min(...room.players.map(q => q.played)) : 0,
     connected: false, socketId: null,
   };
   room.players.push(p);
@@ -77,9 +78,10 @@ function pub(room) {
     round: room.round, total: room.settings.rounds, settings: room.settings, teamScore: room.teamScore,
     players: room.players.map(({ token, socketId, ...p }) => p),
     cur: c && {
-      a: c.a, b: c.b, curse: c.curse,
-      gameId: ['bets', 'sides'].includes(room.phase) ? null : c.gameId, // secret pendant les paris
-      bets: c.bets, pools: pools(c), odds: [odds(c, 0), odds(c, 1)], sides: c.sides, pick: c.pick,
+      a: c.a, b: c.b,
+      gameId: room.phase === 'bets' ? null : c.gameId, // secret pendant les paris
+      bets: c.bets, pools: pools(c), odds: [odds(c, 0), odds(c, 1)], ready: c.ready || [],
+      pick: room.phase === 'teampick' ? c.pick.map(x => x != null) : c.pick, // choix des équipes cachés
       w: c.w ?? null, effects: c.effects || null, score: c.duel ? c.duel.score : null, coin: !!c.coin,
     },
     final: room.final,
@@ -102,7 +104,7 @@ function phase(room, ph, ms, next) {
 
 // ---------- déroulé d'une partie ----------
 function startGame(room) {
-  room.players.forEach(p => { p.coins = 12; p.sips = 0; p.wins = 0; p.played = 0; });
+  room.players.forEach(p => { p.coins = 12; p.wins = 0; p.played = 0; });
   Object.assign(room, { round: 0, deck: [], lastPair: '', teamScore: [0, 0], final: null, cur: null });
   nextRound(room);
 }
@@ -126,19 +128,26 @@ function nextRound(room) {
   room.round++;
   const gameId = drawGame(room);
   if (m === 'team') {
-    room.cur = { gameId, a: null, b: null, pick: [null, null], bets: [], sides: {} };
-    return phase(room, 'reveal', T.reveal, r => phase(r, 'teampick', T.teampick, endTeamPick));
+    room.cur = { gameId, a: null, b: null, pick: [null, null], bets: [], ready: [] };
+    return showRules(room);
   }
   const [a, b] = pickPair(room);
-  room.cur = { gameId, a: a.id, b: b.id, bets: [], sides: {}, pick: [null, null], curse: m === 'party' && room.settings.curses ? pick(CURSES) : null };
-  if (!spectators(room).length) return reveal(room);
-  if (m === 'bet') return phase(room, 'bets', T.bets, reveal);
-  phase(room, 'sides', T.sides, r => {
-    spectators(r).forEach(p => { if (r.cur.sides[p.id] == null) r.cur.sides[p.id] = rnd(2); });
-    reveal(r);
-  });
+  room.cur = { gameId, a: a.id, b: b.id, bets: [], pick: [null, null], ready: [] };
+  if (!spectators(room).length) return showRules(room);
+  phase(room, 'bets', T.bets, showRules);
 }
-function reveal(room) { phase(room, 'reveal', T.reveal, startDuel); }
+
+// Règles du mini-jeu : on attend que chaque joueur connecté clique « Prêt »
+// (ou que l'hôte force le départ). Pendant ce temps, chacun peut s'entraîner.
+function showRules(room) { phase(room, 'reveal', T.ready, afterRules); }
+function afterRules(room) {
+  if (room.phase !== 'reveal') return;
+  if (room.settings.mode === 'team') phase(room, 'teampick', T.teampick, endTeamPick);
+  else startDuel(room);
+}
+function checkReady(room) {
+  if (room.phase === 'reveal' && active(room).every(p => room.cur.ready.includes(p.id))) afterRules(room);
+}
 
 function endTeamPick(room) {
   const c = room.cur;
@@ -177,15 +186,10 @@ function endDuelRound(room) {
   d.state = 'between';
   const res = g.score(d.prompt, d.priv, d.subs);
   d.score[0] += res.pts[0]; d.score[1] += res.pts[1];
-  const lead = d.score[0] === d.score[1] ? null : d.score[0] > d.score[1] ? 0 : 1;
-  let w = null;
-  if (lead !== null && Math.max(...d.score) >= g.target) w = lead;
-  else if (d.r >= g.maxRounds) {
-    if (lead !== null) w = lead;
-    else if (d.r >= g.maxRounds + 4) { w = rnd(2); c.coin = true; } // égalité interminable : pile ou face
-  }
+  const { w, coin } = decide(g, d.score, d.r);
+  if (coin) c.coin = true;
   io.to(room.code).emit('duel:round', { r: d.r, pts: res.pts, info: res.info, score: d.score, w, coin: !!c.coin });
-  room.timer = setTimeout(() => (w === null ? nextDuelRound(room) : endDuel(room, w)), 2800);
+  room.timer = setTimeout(() => (w === null ? nextDuelRound(room) : endDuel(room, w)), T.between);
 }
 function startTug(room) {
   const c = room.cur, d = c.duel, g = GAMES[c.gameId];
@@ -204,7 +208,7 @@ function endTug(room, w, coin) {
   d.score = [w === 0 ? 1 : 0, w === 1 ? 1 : 0];
   io.to(room.code).emit('duel:tug', { rope: d.rope });
   io.to(room.code).emit('duel:round', { r: 1, pts: d.score, info: { rope: d.rope }, score: d.score, w, coin: !!coin });
-  room.timer = setTimeout(() => endDuel(room, w), 2200);
+  room.timer = setTimeout(() => endDuel(room, w), T.between);
 }
 
 function endDuel(room, w) {
@@ -212,7 +216,6 @@ function endDuel(room, w) {
   const A = byId(room, c.a), B = byId(room, c.b), W = w ? B : A, L = w ? A : B;
   c.w = w; A.played++; B.played++; W.wins++;
   const coins = (p, d, why) => { const nv = Math.max(1, p.coins + d); eff.push({ p: p.id, d: nv - p.coins, why }); p.coins = nv; };
-  const sip = (p, why) => { p.sips++; eff.push({ p: p.id, why }); };
   if (s.mode === 'bet') {
     coins(W, 3, 'victoire du duel');
     coins(L, -1, 'défaite du duel');
@@ -222,13 +225,7 @@ function endDuel(room, w) {
       if (b.side === w) coins(p, Math.max(1, Math.round(b.stake * (b.odds - 1))), `pari gagné : ${b.stake} misée${b.stake > 1 ? 's' : ''} à ×${fmtO(b.odds)}`);
       else coins(p, -b.stake, `pari perdu sur ${L.name}`);
     });
-  } else if (s.mode === 'party') {
-    sip(L, 'a perdu le duel');
-    Object.entries(c.sides).forEach(([id, sd]) => { const p = byId(room, +id); if (p && sd !== w) sip(p, `a soutenu ${L.name}`); });
-  } else {
-    room.teamScore[w]++;
-    if (s.teamParty) room.players.filter(p => p.team !== w).forEach(p => sip(p, 'équipe perdante'));
-  }
+  } else room.teamScore[w]++;
   c.effects = eff;
   phase(room, 'result', T.result, nextRound);
 }
@@ -253,7 +250,7 @@ function finish(room) {
 
 function backToLobby(room) {
   room.players = room.players.filter(p => p.connected);
-  room.players.forEach(p => { p.coins = 12; p.sips = 0; p.wins = 0; p.played = 0; });
+  room.players.forEach(p => { p.coins = 12; p.wins = 0; p.played = 0; });
   Object.assign(room, { cur: null, final: null, round: 0, teamScore: [0, 0] });
   phase(room, 'lobby');
 }
@@ -333,10 +330,9 @@ io.on('connection', socket => {
   socket.on('settings', patch => {
     if (!isHost() || room.phase !== 'lobby' || !patch) return;
     const s = room.settings;
-    if (['bet', 'party', 'team'].includes(patch.mode)) s.mode = patch.mode;
+    if (['bet', 'team'].includes(patch.mode)) s.mode = patch.mode;
     if ([5, 8, 10, 15, 20].includes(patch.rounds)) s.rounds = patch.rounds;
-    for (const k of ['punish', 'curses', 'teamParty']) if (typeof patch[k] === 'boolean') s[k] = patch[k];
-    if (['gage', 'sip'].includes(patch.pen)) s.pen = patch.pen;
+    if (typeof patch.punish === 'boolean') s.punish = patch.punish;
     if (typeof patch.cat === 'string' && CATS[patch.cat]) {
       const next = s.cats.includes(patch.cat) ? s.cats.filter(c => c !== patch.cat) : [...s.cats, patch.cat];
       if (next.length) s.cats = next;
@@ -369,24 +365,26 @@ io.on('connection', socket => {
       if (side === null || stake < 1 || stake > Math.min(3, me.coins)) return;
       c.bets.push({ p: me.id, side, stake, odds: odds(c, side) });
     }
-    if (spectators(room).every(p => c.bets.some(b => b.p === p.id))) return reveal(room);
+    if (spectators(room).every(p => c.bets.some(b => b.p === p.id))) return showRules(room);
     send(room);
   });
 
-  socket.on('side', data => {
-    if (!room || room.phase !== 'sides' || !data || (data.side !== 0 && data.side !== 1)) return;
-    const c = room.cur;
-    if (me.id === c.a || me.id === c.b) return;
-    c.sides[me.id] = data.side;
-    if (spectators(room).every(p => c.sides[p.id] != null)) return reveal(room);
+  socket.on('ready', () => {
+    if (!room || room.phase !== 'reveal') return;
+    if (!room.cur.ready.includes(me.id)) room.cur.ready.push(me.id);
     send(room);
+    checkReady(room);
   });
+
+  socket.on('force', () => { if (isHost() && room.phase === 'reveal') afterRules(room); });
 
   socket.on('teampick', data => {
     if (!room || room.phase !== 'teampick' || !data) return;
     const t = byId(room, data.pid);
     if (!t || !t.connected || t.team !== me.team) return;
     room.cur.pick[me.team] = t.id;
+    // le choix n'est montré qu'à l'équipe qui l'a fait
+    room.players.filter(p => p.team === me.team && p.socketId).forEach(p => io.to(p.socketId).emit('teampick', { pid: t.id, round: room.round }));
     if (room.cur.pick[0] != null && room.cur.pick[1] != null) return endTeamPick(room);
     send(room);
   });
@@ -431,6 +429,7 @@ io.on('connection', socket => {
     setTimeout(() => {
       if (!p.connected && r.phase === 'lobby' && r.players.includes(p)) { r.players = r.players.filter(q => q !== p); send(r); }
     }, 30000);
+    if (r.phase === 'reveal') checkReady(r);
     if (r.phase === 'duel') {
       const c = r.cur, d = c.duel, i = [c.a, c.b].indexOf(p.id);
       if (d && d.state === 'round' && i >= 0 && d.subs[1 - i]) endDuelRound(r);
@@ -445,4 +444,4 @@ setInterval(() => {
   for (const [code, r] of rooms) if (r.emptySince && now - r.emptySince > 15 * 60000) { clearTimers(r); rooms.delete(code); }
 }, 60000);
 
-server.listen(PORT, () => console.log(`Duel Fiesta en ligne sur http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Gamble Party en ligne sur http://localhost:${PORT}`));

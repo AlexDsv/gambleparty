@@ -1,6 +1,17 @@
-# Duel Fiesta en ligne
+# Gamble Party
 
-Un jeu de duels entre potes, chacun chez soi. Un joueur crée un salon et envoie le lien. À chaque manche, deux joueurs s'affrontent dans un mini-jeu pendant que les autres parient sur le vainqueur (ou choisissent leur camp).
+Des duels éclair entre potes, chacun chez soi. Un joueur crée un salon et envoie le lien. À chaque manche, deux joueurs s'affrontent dans un mini-jeu pendant que les autres misent leurs jetons sur le vainqueur.
+
+## Modes
+
+- **Paris** : 12 jetons chacun. Les spectateurs misent de 1 à 3 jetons, la cote bouge selon les mises, et le plus riche à la fin gagne. En option, un gage est tiré au sort parmi les moins riches.
+- **Équipes** : deux équipes. Le mini-jeu est révélé d'abord, puis chaque équipe envoie son champion.
+
+Avant chaque duel, les règles du mini-jeu s'affichent. Le duel ne démarre que quand tout le monde a cliqué « Je suis prêt ». L'hôte peut aussi lancer sans attendre, et le départ se fait automatiquement au bout de 2 minutes. Pendant ce temps, chacun peut essayer le jeu contre un bot.
+
+## Atelier
+
+Depuis l'accueil ou le salon, l'atelier permet de jouer chaque mini-jeu contre un bot, sans lancer de partie. Pour chaque jeu, on peut le noter « à garder », « à améliorer » ou « à enlever » et écrire une remarque. « Copier mon récap » copie l'ensemble des avis, pour les partager facilement.
 
 ## Lancer en local
 
@@ -13,43 +24,37 @@ npm start
 
 Ouvre http://localhost:3000. Pour tester seul, ouvre plusieurs fenêtres de navigation privée : chacune compte comme un joueur.
 
-Tes potes sur le même Wi-Fi peuvent aussi rejoindre avec l'adresse IP locale de ton PC, par exemple `http://192.168.1.20:3000`.
-
 ## Mettre en ligne gratuitement (Render)
 
-1. Crée un dépôt GitHub et pousse-y ce dossier (sans `node_modules`).
-2. Sur https://render.com, crée un compte, puis choisis **New → Web Service** et sélectionne ton dépôt.
-3. Réglages :
-   - Runtime : Node
-   - Build command : `npm install`
-   - Start command : `npm start`
-   - Instance type : Free
-4. Clique sur **Create Web Service**. Au bout de quelques minutes, tu obtiens une adresse en `https://…onrender.com` à partager.
+1. Sur https://render.com, choisis **New → Web Service** et sélectionne ce dépôt.
+2. Réglages : Runtime Node, Build command `npm install`, Start command `npm start`, Instance type Free.
+3. À chaque push sur `main`, Render redéploie automatiquement.
 
 Sur l'offre gratuite, le serveur s'endort après 15 minutes sans visite : la première connexion peut alors prendre environ 30 secondes. Les salons sont gardés en mémoire, donc un redémarrage du serveur les efface.
-
-Railway, Fly.io ou un petit VPS marchent aussi : n'importe quel hébergeur Node qui accepte les WebSockets. Le port est lu dans la variable `PORT`.
 
 ## Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `server.js` | Salons, déroulé des manches, paris, camps, équipes, reconnexion |
-| `games.js` | Les 12 mini-jeux : consignes, arbitrage, points |
+| `server.js` | Salons, déroulé des manches, paris, équipes, attente des joueurs prêts, reconnexion |
+| `shared/games.js` | Les 12 mini-jeux : consignes, arbitrage, points, et le bot d'entraînement. Utilisé à la fois par le serveur et par le navigateur |
 | `public/index.html` | Page unique |
-| `public/app.js` | Affichage de chaque écran et saisie des joueurs |
-| `public/style.css` | Le style |
+| `public/app.js` | Écrans, scènes animées des mini-jeux, atelier, moteur local contre le bot |
+| `public/style.css` | Le style (tapis de jeu sombre) |
 
 ## Comment c'est arbitré
 
-Le serveur décide de tout : qui s'affronte, quel mini-jeu, qui marque. Les temps de réaction sont mesurés par le navigateur de chaque joueur, à partir du moment où la consigne apparaît chez lui : un joueur avec une connexion lente n'est pas désavantagé. La contrepartie, c'est qu'un petit malin qui ouvre les outils de développement pourrait tricher sur son temps. Entre potes, ça suffit.
+En partie, le serveur décide de tout : qui s'affronte, quel mini-jeu, qui marque. Les temps de réaction sont mesurés par le navigateur de chaque joueur à partir du moment où la consigne apparaît chez lui : une connexion lente ne désavantage personne. La contrepartie, c'est qu'un petit malin qui ouvre les outils de développement pourrait tricher sur son temps. Entre potes, ça suffit.
+
+L'atelier et l'essai des règles utilisent le même fichier `shared/games.js`, joué en local contre un bot : les règles sont donc identiques à celles d'une vraie partie.
 
 ## Ajouter un mini-jeu
 
-1. Dans `games.js`, ajoute une entrée à `GAMES` avec `name`, `cat`, `rules`, `target` (points pour gagner), `maxRounds`, puis :
+1. Dans `shared/games.js`, ajoute une entrée à `GAMES` avec `name`, `cat`, `rules`, `target` (points pour gagner) et `maxRounds`, puis :
    - `prompt(r)` : renvoie `{ pub, priv }`. `pub` est envoyé aux joueurs, `priv` reste sur le serveur.
    - `timeout(pub, priv)` : durée maximale de la manche, en millisecondes.
    - `score(pub, priv, subs)` : `subs` contient les deux réponses. Renvoie `{ pts: [0|1, 0|1], info }`.
+   - `bot(pub, priv)` : renvoie `{ delay, data }`, la réponse du bot d'entraînement.
 2. Dans `public/app.js`, ajoute une entrée du même nom à `CG` :
-   - `prompt(arene, pub)` : affiche la consigne et appelle `dsend({...})` avec la réponse du joueur.
+   - `prompt(arene, pub)` : dessine la scène et appelle `dsend({...})` avec la réponse du joueur.
    - `round(arene, info)` : affiche le résultat et renvoie une ligne de texte par joueur.
