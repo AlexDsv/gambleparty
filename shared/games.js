@@ -184,6 +184,43 @@
     return best;
   }
 
+
+  // --- Images ---
+  function haversine(a, b, c, d) {
+    const R = 6371, r = x => x * Math.PI / 180, dl = r(c - a), dn = r(d - b);
+    const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(dn / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function lev(a, b) {
+    const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); // lettres inversées
+    }
+    return d[m][n];
+  }
+  // Réponse acceptée : exacte, contenue dans la saisie, ou à une faute de frappe près
+  const normSp = w => String(w || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  function checkAnswer(aliases, w) {
+    const words = normSp(w).split(' ').filter(Boolean);
+    if (!words.length) return false;
+    return (aliases || []).some(a => {
+      const x = normSp(a), n = x.split(' ').length, tol = x.length <= 5 ? 1 : 2;
+      // on compare l'alias à chaque groupe de mots consécutifs de la saisie (« la tour eifel » contient « tour eifel »)
+      for (let i = 0; i + n <= words.length; i++) if (lev(words.slice(i, i + n).join(' '), x) <= tol) return true;
+      return false;
+    });
+  }
+  const imageGuess = (name, fx, rules) => ({
+    name, cat: 'images', kind: 'image', attempts: true, fx, target: 3, maxRounds: 7, rules,
+    prompt: (r, prep) => prep[r - 1],
+    timeout: p => p.dur + 4000,
+    check: (priv, w) => checkAnswer(priv.a, w),
+    score(p, priv, subs) { const pts = [subs[0] && subs[0].win ? 1 : 0, subs[1] && subs[1].win ? 1 : 0]; return { pts, info: { label: priv.label, credit: priv.credit, page: priv.page } }; },
+    bot(p) { return Math.random() < 0.7 ? { delay: 4000 + rnd(p.dur - 4000), data: { win: true } } : { delay: p.dur * 10, data: null }; },
+  });
+
   // Dépouillement : ballots = choix des votants sur l'ordre affiché, order[k] = auteur de l'entrée k
   function tally(order, entries, ballots) {
     const votes = [0, 0];
@@ -364,6 +401,27 @@
 
 
 
+
+    // ===== Images =====
+    geo: {
+      name: 'Où est-ce ?', cat: 'images', kind: 'image', target: 2, maxRounds: 5,
+      rules: ['Une vraie photo prise quelque part dans le monde s\'affiche, la même pour vous deux.', 'Clique sur la carte là où tu penses qu\'elle a été prise, puis valide (35 secondes).', 'Le plus proche de l\'endroit réel marque. Premier à 2.'],
+      prompt: (r, prep) => prep[r - 1],
+      timeout: p => p.sec * 1000 + 4000,
+      score(p, priv, subs) {
+        const g = subs.map(s => (s && isFinite(s.lat) && isFinite(s.lon) && Math.abs(s.lat) <= 90 ? [+s.lat, ((+s.lon + 540) % 360) - 180] : null));
+        const km = g.map(x => (x ? haversine(x[0], x[1], priv.lat, priv.lon) : Infinity));
+        const pts = [0, 0]; if (km[0] < km[1]) pts[0] = 1; else if (km[1] < km[0]) pts[1] = 1;
+        return { pts, info: { lat: priv.lat, lon: priv.lon, g, km: km.map(x => (x === Infinity ? null : Math.round(x))), credit: priv.credit, page: priv.page } };
+      },
+      bot(p, priv) {
+        const d = 200 + rnd(3500), t = Math.random() * 6.283, lat = Math.max(-80, Math.min(80, priv.lat + d / 111 * Math.cos(t)));
+        return { delay: 8000 + rnd(15000), data: { lat, lon: priv.lon + d / (111 * Math.max(0.2, Math.cos(priv.lat * Math.PI / 180))) * Math.sin(t) } };
+      },
+    },
+    zoom: imageGuess('Zoom extrême', 'zoom', ['Une image très zoomée se dézoome petit à petit.', 'Tape ce que c\'est dès que tu le reconnais (animal, fruit, monument, objet), puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
+    blur: imageGuess('Image floue', 'blur', ['Une image très floue devient nette petit à petit.', 'Tape ce que c\'est dès que tu le reconnais, puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
+    pixel: imageGuess('Pixels', 'pixel', ['Une image en très gros pixels s\'affine petit à petit.', 'Tape ce que c\'est dès que tu le reconnais, puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
     // ===== Pack rejouabilité =====
     quickdraw: {
       name: 'Dégaine !', cat: 'speed', target: 3, maxRounds: 7,
@@ -775,8 +833,8 @@
     return { w: null };
   }
 
-  const CATS = { speed: 'Vitesse', nerve: 'Sang-froid', brains: 'Cerveau', skill: 'Adresse', creative: 'Créatif' };
+  const CATS = { speed: 'Vitesse', nerve: 'Sang-froid', brains: 'Cerveau', skill: 'Adresse', creative: 'Créatif', images: 'Images' };
   const catalog = Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, cat: g.cat, rules: g.rules, target: g.target || null, kind: g.kind || null }));
 
-  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim, stackSim, stackPeriod, norm, RPS, tally, cleanDrawing, cleanPunch, EMOJIS, circleScore, distToPath };
+  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim, stackSim, stackPeriod, norm, RPS, tally, cleanDrawing, cleanPunch, EMOJIS, circleScore, distToPath, haversine, checkAnswer };
 });

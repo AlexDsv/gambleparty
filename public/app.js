@@ -252,7 +252,9 @@ function renderReveal() {
   };
   tick();
 }
+const preloaded = new Set();
 function renderReady() {
+  if (S.cur && S.cur.preload) S.cur.preload.forEach(u => { if (!preloaded.has(u)) { preloaded.add(u); new Image().src = u; } });
   const box = $('#rdy'); if (!box) return;
   const c = S.cur, ready = c.ready || [], act = S.players.filter(p => p.connected);
   const nOk = act.filter(p => ready.includes(p.id)).length, meOk = ready.includes(ME.id), host = S.hostId === ME.id;
@@ -286,7 +288,7 @@ function renderTeamPick() {
 
 // ---------- duel (en ligne ou contre le bot) ----------
 let D = null;
-function stopDuel() { if (!D) return; if (D.eng) D.eng.stop(); D.timers.forEach(clearTimeout); cancelAnimationFrame(D.raf); D = null; }
+function stopDuel() { if (!D) return; if (D.map) { try { D.map.remove(); } catch (e) {} } if (D.eng) D.eng.stop(); D.timers.forEach(clearTimeout); cancelAnimationFrame(D.raf); D = null; }
 const later = (fn, ms) => { D.timers.push(setTimeout(fn, ms)); };
 const loop = fn => { const d = D; const f = () => { if (D !== d) return; if (fn() !== false) d.raf = requestAnimationFrame(f); }; d.raf = requestAnimationFrame(f); };
 const arena = () => $('#arena');
@@ -299,6 +301,12 @@ function dsend(data) {
   D.sent = true;
   if (D.eng) D.eng.sub(data); else socket.emit('duel:sub', data);
   beep(600, 0.05);
+}
+function tryAnswer(w) { if (!D || D.i < 0 || D.sent) return; if (D.eng) D.eng.tryAnswer(w); else socket.emit('duel:try', { w }); }
+function onWrong(m) {
+  if (!D || m.r !== D.r) return;
+  stat(m.i, `${tag(who(m.i))} : « ${esc(m.w)} » ✗`);
+  if (m.i === D.i) { const b = $('#gin'); if (b) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } beep(140, 0.1, 'sawtooth'); }
 }
 function pull() { if (!D || D.i < 0) return; if (D.eng) D.eng.tap(); else socket.emit('duel:tap'); }
 function tapArea(a, fn) {
@@ -339,17 +347,17 @@ function renderDuel() {
 // Moteur local : rejoue un duel contre le bot avec les mêmes règles que le serveur.
 function localEngine(gid, onEnd) {
   const G = LIB.GAMES[gid], tm = [], rt = [];
-  let st = 'idle', r = 0, score = [0, 0], subs = [null, null], pub, priv, rope = 0, lastTap = 0;
+  let st = 'idle', r = 0, score = [0, 0], subs = [null, null], pub, priv, rope = 0, lastTap = 0, prep = null;
   const T = (f, ms, list = tm) => { list.push(setTimeout(f, ms)); };
   function next() {
     r++; subs = [null, null];
-    ({ pub, priv } = G.prompt(r));
+    ({ pub, priv } = G.prompt(r, prep));
     st = 'round';
     onPrompt({ r, prompt: pub, score });
     if (G.secret) onSecret(G.secret(pub, priv)[0]);
     if (G.events) G.events(pub, priv).forEach(ev => T(() => onEvent({ type: ev.type, r, data: ev.data }), ev.at, rt));
     const b = G.bot(pub, priv);
-    T(() => { if (st !== 'round' || subs[1]) return; subs[1] = b.data; onSubbed({ i: 1, r }); check(); }, b.delay, rt);
+    T(() => { if (st !== 'round' || subs[1] || !b.data) return; subs[1] = b.data; onSubbed({ i: 1, r }); if (G.attempts) end(); else check(); }, b.delay, rt);
     T(end, G.timeout(pub, priv), rt);
   }
   const check = () => { if (subs[0] && subs[1]) T(end, 250, rt); };
@@ -393,8 +401,19 @@ function localEngine(gid, onEnd) {
   }
   function finish(w) { st = 'over'; if (onEnd) onEnd(w); }
   return {
-    start() { if (G.kind === 'tug') startTug(); else next(); },
+    async start() {
+      if (G.kind === 'image') {
+        try { const res = await fetch(`/api/prep/${gid}?n=${G.maxRounds + 4}`); if (!res.ok) throw new Error(); prep = (await res.json()).rounds; }
+        catch (e) { const a = arena(); if (a) a.innerHTML = '<div class="big">Images indisponibles</div><p class="hint">Le serveur n\'arrive pas à joindre Wikimedia pour le moment. Réessaie plus tard.</p>'; return; }
+        if (st === 'over') return;
+      }
+      if (G.kind === 'tug') startTug(); else next();
+    },
     sub(data) { if (st !== 'round' || subs[0]) return; subs[0] = data; onSubbed({ i: 0, r }); check(); },
+    tryAnswer(w) {
+      if (st !== 'round' || subs[0]) return;
+      if (G.check(priv, w)) { subs[0] = { win: true }; onSubbed({ i: 0, r }); end(); } else onWrong({ i: 0, r, w });
+    },
     tap() { const t = Date.now(); if (t - lastTap < 45) return; lastTap = t; pullRope(0); },
     stop() { st = 'over'; tm.forEach(clearTimeout); rt.forEach(clearTimeout); },
   };
@@ -471,6 +490,7 @@ function onRound(m) {
   a.classList.remove('tap'); a.onpointerdown = null;
   a.querySelectorAll('button').forEach(b => { b.disabled = true; });
   $('#s0').textContent = m.score[0]; $('#s1').textContent = m.score[1];
+  D.lastPts = m.pts;
   const lines = CG[D.g.id].round(a, m.info);
   [0, 1].forEach(k => stat(k, `${tag(who(k))} : ${lines[k]}${m.pts[k] ? ' <b>+1</b>' : ''}`, m.pts[k] ? 'ok' : ''));
   const verdict = m.w != null ? `${esc(who(m.w).name)} remporte le duel !${m.coin ? '<br><small>(départagé à pile ou face)</small>' : ''}`
@@ -484,6 +504,7 @@ socket.on('duel:event', m => { if (D && !D.eng) onEvent(m); });
 socket.on('duel:tug', m => { if (D && !D.eng) onTug(m.rope); });
 socket.on('duel:round', m => { if (D && !D.eng) onRound(m); });
 socket.on('duel:vote', m => { if (D && !D.eng) onVote(m); });
+socket.on('duel:wrong', m => { if (D && !D.eng) onWrong(m); });
 socket.on('duel:secret', m => { if (D && !D.eng && m.r === D.r) onSecret(m.data); });
 socket.on('duel:voted', m => { if (D && !D.eng && m.r === D.r) { const e = $('#vn'); if (e) e.textContent = plural(m.n, 'vote'); } });
 addEventListener('keydown', e => {
@@ -504,6 +525,79 @@ function typed(a, head, hint) {
 const typedLines = info => [0, 1].map(k => (info.ok[k] ? `juste en ${f2(info.ms[k])}` : info.w[k] ? `« ${esc(info.w[k])} » (faux)` : 'pas de réponse'));
 
 
+
+
+// ----- Images : carte (Leaflet servi par notre serveur) et effets -----
+let leafletP = null;
+function leaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (!leafletP) leafletP = new Promise((res, rej) => {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/vendor/leaflet/leaflet.css'; document.head.append(l);
+    const sc = document.createElement('script'); sc.src = '/vendor/leaflet/leaflet.js'; sc.onload = () => res(window.L); sc.onerror = rej; document.head.append(sc);
+  });
+  return leafletP;
+}
+function worldMap(el) {
+  const L = window.L;
+  const map = L.map(el, { worldCopyJump: true, minZoom: 1, maxZoom: 12 }).setView([25, 10], 1);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 12, attribution: '© OpenStreetMap © CARTO' }).addTo(map);
+  setTimeout(() => map.invalidateSize(), 50);
+  return map;
+}
+const pin = (L, ll, color, big) => L.circleMarker(ll, { radius: big ? 11 : 9, color: '#fff', weight: 3, fillColor: color, fillOpacity: 1 });
+const credit = info => (info.credit ? `<p class="credit">Image : ${info.page ? `<a href="${esc(info.page)}" target="_blank" rel="noopener">${esc(info.credit)}</a>` : esc(info.credit)}</p>` : '');
+function guessBox(a) {
+  if (!mine()) { a.insertAdjacentHTML('beforeend', '<p class="hint">Les duellistes tapent leurs réponses</p>'); return; }
+  a.insertAdjacentHTML('beforeend', '<input class="typebox" id="gin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Qu\'est-ce que c\'est ?" aria-label="Ta réponse"><p class="hint">Entrée pour proposer, autant de fois que tu veux</p>');
+  const i = $('#gin');
+  i.focus();
+  i.addEventListener('keydown', e => { if (e.key === 'Enter' && i.value.trim()) { tryAnswer(i.value); i.select(); } });
+}
+// Révèle l'image au fil du temps selon l'effet (zoom, flou, pixels)
+function revealImage(a, p, fx) {
+  a.innerHTML = `<p class="hint" id="ih">Chargement de l'image…</p><div class="imgbox" id="ib">${fx === 'pixel' ? '<canvas id="ic"></canvas>' : `<img id="ii" alt="Image à deviner" draggable="false">`}</div>`;
+  const img = fx === 'pixel' ? new Image() : $('#ii');
+  const start = () => {
+    if (!$('#ib')) return;
+    $('#ih').textContent = 'Qu\'est-ce que c\'est ?';
+    const t0 = now();
+    if (fx === 'zoom') {
+      img.style.transformOrigin = `${p.fx * 100}% ${p.fy * 100}%`; img.style.transform = 'scale(12)';
+      requestAnimationFrame(() => requestAnimationFrame(() => { img.style.transition = `transform ${p.dur}ms cubic-bezier(.3,.1,.6,1)`; img.style.transform = 'scale(1)'; }));
+    } else if (fx === 'blur') {
+      img.style.filter = 'blur(42px)'; img.style.transform = 'scale(1.15)';
+      requestAnimationFrame(() => requestAnimationFrame(() => { img.style.transition = `filter ${p.dur}ms linear, transform ${p.dur}ms linear`; img.style.filter = 'blur(0)'; img.style.transform = 'scale(1)'; }));
+    } else {
+      const cv = $('#ic'), box = $('#ib'), W = box.clientWidth, H = box.clientHeight;
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext('2d'), sm = document.createElement('canvas'), sctx = sm.getContext('2d');
+      const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight), sw = W / sc, sh = H / sc, sx = (img.naturalWidth - sw) / 2, sy = (img.naturalHeight - sh) / 2;
+      let last = -1;
+      loop(() => {
+        if (!$('#ic')) return false;
+        const k = Math.min(1, (now() - t0) / p.dur), cols = Math.round(5 * Math.pow(W / 5, k)), step = Math.max(5, Math.min(W, cols));
+        if (step === last) return; last = step;
+        const rows = Math.max(3, Math.round(step * H / W));
+        sm.width = step; sm.height = rows;
+        sctx.drawImage(img, sx, sy, sw, sh, 0, 0, step, rows);
+        ctx.imageSmoothingEnabled = false; ctx.drawImage(sm, 0, 0, W, H);
+        if (k >= 1) return false;
+      });
+    }
+  };
+  img.onload = start;
+  img.onerror = () => { const h = $('#ih'); if (h) h.textContent = 'Image introuvable : manche perdue pour tout le monde'; };
+  img.src = p.img;
+  if (img.complete && img.naturalWidth) start();
+  guessBox(a);
+}
+const imageGameC = fx => ({
+  prompt(a, p) { revealImage(a, p, fx); D.img = p.img; },
+  round(a, info) {
+    a.innerHTML = `<p class="hint">C'était</p><div class="q">${esc(info.label)}</div><div class="imgbox"><img src="${esc(D.img)}" alt="${esc(info.label)}"></div>${credit(info)}`;
+    return [0, 1].map(k => (info.label && D.lastPts && D.lastPts[k] ? 'a trouvé en premier' : 'pas trouvé'));
+  },
+});
 
 // ----- Pack rejouabilité : aides de dessin -----
 const flagSvg = f => `<svg class="scene" viewBox="0 0 300 200" style="max-width:300px;border-radius:12px;box-shadow:0 12px 30px #0008" role="img" aria-label="Drapeau">${f.cols.map((c, k) => (f.dir === 'v' ? `<rect x="${k * 300 / f.cols.length}" y="0" width="${300 / f.cols.length + 1}" height="200" fill="${c}"/>` : `<rect x="0" y="${k * 200 / f.cols.length}" width="300" height="${200 / f.cols.length + 1}" fill="${c}"/>`)).join('')}</svg>`;
@@ -821,6 +915,45 @@ const CG = {
   math: quizC, odd: quizC, stroop: quizC,
   glance: quizC,
   sequence: quizC, flags: quizC,
+  zoom: imageGameC('zoom'), blur: imageGameC('blur'), pixel: imageGameC('pixel'),
+  geo: {
+    prompt(a, p) {
+      a.innerHTML = `<div class="imgbox geoimg" id="gimg"><img src="${esc(p.img)}" alt="Photo à localiser" draggable="false"></div><p class="hint">Touche la photo pour l'agrandir</p>
+        <div class="map" id="gmap"></div>
+        ${mine() ? `<div class="row" style="justify-content:center"><span class="timer" id="gtm">${p.sec} s</span><button class="go sm" id="gok" style="width:auto;margin:0;padding:10px 22px" disabled>Valider</button></div>` : `<p class="hint">Les duellistes placent leur repère · <span class="timer" id="gtm">${p.sec} s</span></p>`}`;
+      $('#gimg').onclick = () => $('#gimg').classList.toggle('zoomed');
+      let guess = null, marker = null;
+      const send = () => { if (D.sent || !mine()) return; if (guess) dsend({ lat: guess.lat, lon: guess.lng }); else dsend({}); const b = $('#gok'); if (b) { b.disabled = true; b.textContent = 'Envoyé'; } };
+      countdown('gtm', p.sec, send);
+      leaflet().then(L => {
+        if (!$('#gmap')) return;
+        if (D.map) { D.map.remove(); }
+        D.map = worldMap($('#gmap'));
+        if (!mine()) return;
+        D.map.on('click', e => {
+          if (D.sent) return;
+          guess = e.latlng.wrap();
+          if (marker) marker.setLatLng(guess); else marker = pin(L, guess, who(D.i).color).addTo(D.map);
+          $('#gok').disabled = false;
+        });
+        $('#gok').onclick = send;
+      }).catch(() => { const m = $('#gmap'); if (m) m.innerHTML = '<p class="hint" style="padding:20px">La carte ne se charge pas.</p>'; });
+    },
+    round(a, info) {
+      if (D.map) { D.map.remove(); D.map = null; }
+      a.innerHTML = `<div class="map" id="gres"></div>${credit(info)}`;
+      leaflet().then(L => {
+        if (!$('#gres')) return;
+        const map = worldMap($('#gres')); D.map = map;
+        const truth = [info.lat, info.lon], pts = [truth];
+        L.marker(truth, { icon: L.divIcon({ className: 'goal-pin', html: '★', iconSize: [30, 30] }) }).addTo(map);
+        info.g.forEach((g, k) => { if (!g) return; pts.push(g); pin(L, g, who(k).color).addTo(map); L.polyline([g, truth], { color: who(k).color, weight: 3, dashArray: '6 8' }).addTo(map); });
+        map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 6 });
+      });
+      return info.km.map(km => (km == null ? 'pas de repère' : `à ${km.toLocaleString('fr-FR')} km`));
+    },
+  },
+
   quickdraw: {
     prompt(a, p) {
       a.innerHTML = `<p class="hint" id="qh">${mine() ? 'Attends la cible… et dégaine !' : 'Les duellistes attendent la cible'}</p><div class="aimf" id="qf"></div>`;
@@ -1451,7 +1584,7 @@ function renderFinal() {
 
 // ---------- atelier ----------
 const NOTES = 'gambleparty-avis';
-const NEW = ['draw', 'punch', 'emoji', 'quickdraw', 'arrows', 'spot', 'blotto', 'poker', 'sequence', 'flags', 'estimate', 'cascade', 'circle', 'wire', 'rhythm'];
+const NEW = ['geo', 'zoom', 'blur', 'pixel', 'draw', 'punch', 'emoji', 'quickdraw', 'arrows', 'spot', 'blotto', 'poker', 'sequence', 'flags', 'estimate', 'cascade', 'circle', 'wire', 'rhythm'];
 const VERDICTS = [['keep', 'À garder'], ['fix', 'À améliorer'], ['drop', 'À enlever']];
 function openAtelier() { stopDuel(); ui.view = 'atelier'; renderAtelier(); window.scrollTo(0, 0); }
 function closeAtelier() { stopDuel(); ui.view = null; if (S && ME) { lastKey = ''; render(); } else renderHome(); }
