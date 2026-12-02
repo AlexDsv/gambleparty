@@ -1,0 +1,17 @@
+{
+  "name": "duel-fiesta-online",
+  "version": "1.0.0",
+  "description": "Jeu de duels entre amis en ligne : deux joueurs s'affrontent, les autres parient.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.22.3",
+    "socket.io": "^4.8.4"
+  }
+}
