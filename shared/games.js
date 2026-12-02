@@ -113,6 +113,90 @@
   }
   const RPS = ['Pierre', 'Feuille', 'Ciseaux'];
 
+  // --- Créatif : dessin et punchline, départagés par le vote du public ---
+  const DRAW_PROMPTS = ['Un chat qui fait du ski', 'Une pizza qui part en vacances', 'Un dinosaure au fast-food', 'Le pire super-héros du monde', 'Un requin chez le dentiste', 'Un fantôme qui a peur du noir', 'Un escargot qui fait un excès de vitesse', 'Une banane en pleine crise existentielle', 'Un robot amoureux d\'un grille-pain', 'Un pigeon en costume-cravate', 'Une vache astronaute', 'Le petit-déjeuner d\'un vampire', 'Un cactus qui veut un câlin', 'Une licorne au chômage', 'Un hamster qui soulève de la fonte', 'Le pire tatouage possible', 'Un chien qui passe son permis', 'Une baleine dans une baignoire', 'Un ninja très maladroit', 'Un sandwich qui a le vertige', 'Un pingouin en vacances à la plage', 'Le monstre sous le lit qui a peur de toi', 'Un extraterrestre qui découvre la raclette', 'Un gâteau d\'anniversaire raté', 'Une girafe coincée dans un ascenseur', 'Un pirate qui a le mal de mer', 'Une tortue qui fait du parkour', 'Le roi des frites', 'Une chaussette perdue qui cherche sa jumelle', 'Un poisson qui fait du vélo', 'Un bonhomme de neige en plein été', 'Un ordinateur qui a la grippe', 'Un mouton qui compte les humains pour s\'endormir', 'Un éléphant caché derrière un lampadaire', 'Ta tête un lundi matin', 'Le boss final d\'un jeu sur les légumes'];
+  const PUNCH_PROMPTS = ['La pire excuse pour arriver en retard : ___', 'Ce qu\'un chat pense vraiment de toi : ___', 'Le pire nom pour un restaurant : ___', 'Le pire cadeau d\'anniversaire : ___', 'Ce qu\'il ne faut jamais dire à un premier rendez-vous : ___', 'Le slogan d\'une marque de chaussettes : ___', 'Le titre du prochain film catastrophe : ___', 'Ce que les extraterrestres pensent de la Terre : ___', 'La pire matière à l\'école : ___', 'Le pire super-pouvoir possible : ___', 'Ce qui se cache vraiment dans le Triangle des Bermudes : ___', 'Le message à ne surtout pas envoyer à ton patron : ___', 'Le pire nom pour un animal de compagnie : ___', 'La vraie raison de la disparition des dinosaures : ___', 'Le pire jeu de société : ___', 'Une très mauvaise idée de tatouage : ___', 'Ce que ton frigo pense de toi : ___', 'La nouvelle épreuve des Jeux olympiques : ___', 'Le pire endroit pour faire une sieste : ___', 'Ce que dit ton GPS quand il en a marre : ___', 'La devise secrète des pigeons : ___', 'Le pire conseil de grand-mère : ___', 'Un parfum de glace qui ne marchera jamais : ___', 'Ce qu\'on trouve dans la poche d\'un pirate : ___', 'Le pire nom de groupe de musique : ___', 'La phrase qui fait peur aux fantômes : ___', 'Le pire métier du monde : ___', 'Ce que pense un poisson rouge pendant 3 secondes : ___', 'Le titre de ton autobiographie : ___', 'La première règle du club des chaussettes perdues : ___', 'Le pire mot de passe possible : ___', 'Ce que dirait ton lit s\'il pouvait parler : ___'];
+  const BOT_PUNCH = ['Un pigeon avec une cravate', 'Le wifi de ma grand-mère', 'Trois ratons laveurs dans un manteau', 'Une raclette à 8 heures du matin', 'Mon chat, apparemment', 'Un tuto YouTube de 4 heures', 'Des chaussettes avec des sandales', 'Un sandwich beaucoup trop sûr de lui', 'Le bruit d\'un modem en 2003', 'Un câlin d\'un cactus'];
+  const DRAW_LIMITS = { strokes: 400, points: 14000 };
+  // Un dessin = une liste de traits { c: couleur, s: taille, p: [x, y, x, y…] } en coordonnées 0-1000
+  function cleanDrawing(d) {
+    if (!d || !Array.isArray(d.strokes)) return { strokes: [] };
+    let total = 0; const out = [];
+    for (const st of d.strokes.slice(0, DRAW_LIMITS.strokes)) {
+      if (!st || !Array.isArray(st.p)) continue;
+      const pts = [];
+      for (const v of st.p) { if (total >= DRAW_LIMITS.points * 2) break; pts.push(Math.round(Math.min(1000, Math.max(0, +v || 0)))); total++; }
+      if (pts.length % 2) pts.pop();
+      if (pts.length >= 2) out.push({ c: Math.min(7, Math.max(0, st.c | 0)), s: Math.min(2, Math.max(0, st.s | 0)), p: pts });
+    }
+    return { strokes: out };
+  }
+  const cleanPunch = d => ({ t: String((d && d.t) || '').replace(/\s+/g, ' ').trim().slice(0, 90) });
+  function botDoodle() {
+    const cx = 380 + rnd(240), cy = 380 + rnd(240), r = 160 + rnd(120), c = rnd(6), circ = [];
+    for (let k = 0; k <= 32; k++) { const a = k / 32 * Math.PI * 2; circ.push(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * (0.8 + Math.random() * 0.3))); }
+    const smile = []; for (let k = 0; k <= 12; k++) { const a = 0.2 * Math.PI + k / 12 * 0.6 * Math.PI; smile.push(Math.round(cx + Math.cos(a) * r * 0.55), Math.round(cy + Math.sin(a) * r * 0.5)); }
+    const scrib = []; for (let k = 0; k < 14; k++) scrib.push(rnd(1000), rnd(1000));
+    return { strokes: [{ c, s: 1, p: circ }, { c: 0, s: 2, p: [cx - r * 0.35, cy - r * 0.2, cx - r * 0.34, cy - r * 0.18].map(Math.round) }, { c: 0, s: 2, p: [cx + r * 0.35, cy - r * 0.2, cx + r * 0.36, cy - r * 0.18].map(Math.round) }, { c: 0, s: 1, p: smile }, { c: (c + 2) % 6, s: 0, p: scrib }] };
+  }
+
+  // --- Mime en emojis ---
+  const EMOJIS = ['😀', '😂', '😍', '😎', '🤔', '😱', '😴', '🤢', '😡', '😭', '🥶', '🥵', '👻', '💀', '🤖', '👽', '🤡', '👶', '👦', '👧', '👨', '👩', '👴', '👵', '👮', '🧙', '🧛', '🧟', '🦸', '👸', '🤴', '👑', '💪', '👀', '👂', '👃', '👄', '🦷', '🧠', '🦶', '✋', '👍', '🐶', '🐱', '🐭', '🐰', '🦊', '🐻', '🐼', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐔', '🐧', '🦅', '🦉', '🐴', '🦄', '🐝', '🐛', '🦋', '🐌', '🐢', '🐍', '🦖', '🐙', '🦈', '🐟', '🐳', '🐘', '🦒', '🐀', '🕷️', '🌳', '🌵', '🌹', '🍁', '🍄', '🌍', '🌙', '⭐', '☀️', '🌧️', '❄️', '🔥', '🌊', '⚡', '🌈', '🍎', '🍌', '🍓', '🍕', '🍔', '🍟', '🍿', '🧀', '🍰', '🍫', '🍦', '☕', '🧁', '🏠', '🏰', '🏝️', '🌋', '🚗', '🚀', '✈️', '🚢', '🚂', '🚲', '⚽', '🏀', '🎮', '🎸', '🎤', '🎬', '📷', '📚', '💡', '💣', '🔑', '💍', '💰', '⏰', '🎁', '🧸', '🪄', '⚔️', '🛡️', '🕶️', '🎩', '👗', '💄', '🧊', '🪐', '❤️', '💔', '❓', '❗', '➕', '➖', '✖️', '💤', '💯', '🔁'];
+  const MIME_TITLES = [['Film', 'Le Roi Lion'], ['Film', 'Titanic'], ['Film', 'Harry Potter'], ['Film', 'La Reine des neiges'], ['Film', 'Spider-Man'], ['Film', 'Star Wars'], ['Film', 'Le Seigneur des anneaux'], ['Film', 'Retour vers le futur'], ['Film', 'Jurassic Park'], ['Film', 'Les Dents de la mer'], ['Film', 'Shrek'], ['Film', 'Toy Story'], ['Film', 'Le Monde de Nemo'], ['Film', 'Ratatouille'], ['Film', 'Astérix et Obélix'], ['Film', 'Pirates des Caraïbes'], ['Film', 'Batman'], ['Film', 'Avatar'], ['Film', 'Matrix'], ['Film', 'SOS Fantômes'], ['Film', 'Les Minions'], ['Film', 'Kung Fu Panda'], ['Film', 'La Belle et la Bête'], ['Film', 'Cendrillon'], ['Film', 'Blanche-Neige'], ['Film', 'Le Petit Prince'], ['Film', 'Intouchables'], ['Film', 'King Kong'], ['Film', 'Le Livre de la jungle'], ['Film', 'Mary Poppins'], ['Série', 'Squid Game'], ['Série', 'Stranger Things'], ['Série', 'La Casa de papel'], ['Série', 'Game of Thrones'], ['Série', 'The Walking Dead'], ['Série', 'Les Simpson'], ['Série', 'Bob l\'éponge'], ['Série', 'Breaking Bad'], ['Jeu vidéo', 'Pokémon'], ['Jeu vidéo', 'Mario Kart'], ['Jeu vidéo', 'Minecraft'], ['Jeu vidéo', 'Fortnite'], ['Jeu vidéo', 'Tetris'], ['Jeu vidéo', 'Pac-Man'], ['Jeu vidéo', 'Angry Birds'], ['Jeu vidéo', 'Among Us'], ['Expression', 'Poser un lapin'], ['Expression', 'Tomber dans les pommes'], ['Expression', 'Coûter les yeux de la tête'], ['Expression', 'Avoir un poil dans la main'], ['Expression', 'Il pleut des cordes'], ['Expression', 'Être sur un nuage'], ['Expression', 'Avoir le cafard'], ['Expression', 'Donner sa langue au chat'], ['Expression', 'Quand les poules auront des dents'], ['Expression', 'Avoir la tête dans les nuages']];
+  const cleanEmoji = d => ({ e: (d && Array.isArray(d.e) ? d.e : []).filter(i => Number.isInteger(i) && i >= 0 && i < EMOJIS.length).slice(0, 6) });
+  // Mime : chaque spectateur devine le titre de chaque mime, un point par bonne réponse
+  function tallyGuess(order, entries, ballots, priv) {
+    const votes = [0, 0];
+    ballots.forEach(b => { if (Array.isArray(b)) [0, 1].forEach(k => { if (b[k] === priv.ok[order[k]]) votes[order[k]]++; }); });
+    const empty = entries.map(e => !e || !e.e.length);
+    let w, coin = false;
+    if (empty[0] && !empty[1]) w = 1; else if (empty[1] && !empty[0]) w = 0;
+    else if (votes[0] !== votes[1]) w = votes[0] > votes[1] ? 0 : 1;
+    else { w = rnd(2); coin = true; }
+    return { votes, w, coin };
+  }
+  // --- Drapeaux (bandes égales, sens v = vertical) ---
+  const FLAGS = [['France', 'v', ['#0055A4', '#FFFFFF', '#EF4135']], ['Italie', 'v', ['#009246', '#FFFFFF', '#CE2B37']], ['Irlande', 'v', ['#169B62', '#FFFFFF', '#FF883E']], ['Belgique', 'v', ['#000000', '#FAE042', '#ED2939']], ['Roumanie', 'v', ['#002B7F', '#FCD116', '#CE1126']], ['Mali', 'v', ['#14B53A', '#FCD116', '#CE1126']], ['Guinée', 'v', ['#CE1126', '#FCD116', '#009460']], ['Côte d\'Ivoire', 'v', ['#F77F00', '#FFFFFF', '#009E60']], ['Nigeria', 'v', ['#008751', '#FFFFFF', '#008751']], ['Pérou', 'v', ['#D91023', '#FFFFFF', '#D91023']], ['Allemagne', 'h', ['#000000', '#DD0000', '#FFCE00']], ['Pays-Bas', 'h', ['#AE1C28', '#FFFFFF', '#21468B']], ['Russie', 'h', ['#FFFFFF', '#0039A6', '#D52B1E']], ['Autriche', 'h', ['#ED2939', '#FFFFFF', '#ED2939']], ['Hongrie', 'h', ['#CD2A3E', '#FFFFFF', '#436F4D']], ['Bulgarie', 'h', ['#FFFFFF', '#00966E', '#D62612']], ['Estonie', 'h', ['#0072CE', '#000000', '#FFFFFF']], ['Lituanie', 'h', ['#FDB913', '#006A44', '#C1272D']], ['Pologne', 'h', ['#FFFFFF', '#DC143C']], ['Ukraine', 'h', ['#0057B7', '#FFD700']], ['Indonésie', 'h', ['#FF0000', '#FFFFFF']], ['Yémen', 'h', ['#CE1126', '#FFFFFF', '#000000']], ['Arménie', 'h', ['#D90012', '#0033A0', '#F2A800']], ['Gabon', 'h', ['#009E60', '#FCD116', '#3A75C4']], ['Sierra Leone', 'h', ['#1EB53A', '#FFFFFF', '#0072C6']]];
+  // --- Estimations : chiffres stables et vérifiables ---
+  const FACTS = [['Hauteur de la tour Eiffel, antennes comprises', 330, 'm'], ['Nombre d\'os dans le corps d\'un adulte', 206, 'os'], ['Nombre de touches sur un piano classique', 88, 'touches'], ['Altitude de l\'Everest', 8849, 'm'], ['Année de la prise de la Bastille', 1789, ''], ['Année du premier pas sur la Lune', 1969, ''], ['Année de la chute du mur de Berlin', 1989, ''], ['Année de la première Coupe du monde de football', 1930, ''], ['Année de sortie du premier iPhone', 2007, ''], ['Nombre de départements français', 101, 'départements'], ['Nombre de pays de l\'Union européenne', 27, 'pays'], ['Nombre de pays membres de l\'ONU', 193, 'pays'], ['Distance moyenne Terre-Lune', 384400, 'km'], ['Vitesse du son dans l\'air à 20 °C', 343, 'm/s'], ['Nombre de dents d\'un adulte, dents de sagesse comprises', 32, 'dents'], ['Nombre de secondes dans une journée', 86400, 's'], ['Longueur d\'un marathon', 42195, 'm'], ['Température d\'ébullition de l\'eau', 212, '°F'], ['Nombre d\'étoiles sur le drapeau européen', 12, 'étoiles'], ['Nombre de cœurs d\'une pieuvre', 3, 'cœurs'], ['Nombre de cases sur un échiquier', 64, 'cases'], ['Nombre de minutes dans une semaine', 10080, 'min'], ['Nombre de joueurs sur le terrain dans une équipe de rugby à XV', 15, 'joueurs'], ['Nombre de jours dans une année bissextile', 366, 'jours'], ['Nombre de lettres dans l\'alphabet grec', 24, 'lettres'], ['Nombre de cartes dans un jeu de tarot', 78, 'cartes'], ['Nombre de pattes d\'un homard', 10, 'pattes'], ['Nombre d\'heures dans une année non bissextile', 8760, 'h']];
+  // --- Cercle parfait : note de rondeur sur 100 ---
+  function circleScore(pts) {
+    if (!Array.isArray(pts) || pts.length < 40) return 0;
+    const P = []; for (let i = 0; i + 1 < Math.min(pts.length, 1600); i += 2) P.push([+pts[i] || 0, +pts[i + 1] || 0]);
+    const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cy = P.reduce((a, p) => a + p[1], 0) / P.length;
+    const r = P.map(p => Math.hypot(p[0] - cx, p[1] - cy)), m = r.reduce((a, b) => a + b, 0) / r.length;
+    if (m < 90) return 0;
+    const sd = Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / r.length);
+    const ang = P.map(p => Math.atan2(p[1] - cy, p[0] - cx)).sort((a, b) => a - b);
+    let gap = ang[0] + 2 * Math.PI - ang[ang.length - 1];
+    for (let i = 1; i < ang.length; i++) gap = Math.max(gap, ang[i] - ang[i - 1]);
+    const cover = Math.min(1, (2 * Math.PI - gap) / (2 * Math.PI * 0.94));
+    return Math.max(0, Math.round((1 - (sd / m) * 3.2) * cover * 1000) / 10);
+  }
+  // --- Fil électrique : distance d'un point au chemin ---
+  function distToPath(pts, x, y) {
+    let best = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+      best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    }
+    return best;
+  }
+
+  // Dépouillement : ballots = choix des votants sur l'ordre affiché, order[k] = auteur de l'entrée k
+  function tally(order, entries, ballots) {
+    const votes = [0, 0];
+    ballots.forEach(k => { if (k === 0 || k === 1) votes[order[k]]++; });
+    const empty = entries.map(e => !e || (e.strokes ? !e.strokes.length : !e.t));
+    let w, coin = false;
+    if (empty[0] && !empty[1]) w = 1;
+    else if (empty[1] && !empty[0]) w = 0;
+    else if (votes[0] !== votes[1]) w = votes[0] > votes[1] ? 0 : 1;
+    else { w = rnd(2); coin = true; }
+    return { votes, w, coin };
+  }
+
   const GAMES = {
     light: {
       name: 'Feu vert', cat: 'speed', target: 3, maxRounds: 7,
@@ -278,6 +362,221 @@
       },
     },
 
+
+
+    // ===== Pack rejouabilité =====
+    quickdraw: {
+      name: 'Dégaine !', cat: 'speed', target: 3, maxRounds: 7,
+      rules: ['Attends le signal : une cible apparaît quelque part dans l\'arène.', 'Clique dessus le plus vite possible. Le plus rapide marque.', 'Cliquer avant qu\'elle apparaisse donne le point à l\'adversaire. Premier à 3.'],
+      prompt() { return { pub: { delay: 1500 + rnd(3500), x: 0.12 + Math.random() * 0.76, y: 0.15 + Math.random() * 0.7 }, priv: {} }; },
+      timeout: p => p.delay + 5000,
+      score: scoreReaction,
+      bot(p) { const ms = 380 + rnd(320); return { delay: p.delay + ms, data: { ms } }; },
+    },
+    arrows: {
+      name: 'Flèches folles', cat: 'speed', target: 2, maxRounds: 5,
+      rules: ['12 flèches défilent : appuie sur la même direction (flèches du clavier ou boutons).', 'Attention : une flèche rose demande la direction opposée !', 'Chaque erreur coûte 0,5 s. Le meilleur temps marque. Premier à 2.'],
+      prompt() { const seq = []; for (let i = 0; i < 12; i++) seq.push({ d: rnd(4), inv: Math.random() < 0.35 }); return { pub: { seq }, priv: {} }; },
+      timeout: () => 30000,
+      score(p, priv, subs) {
+        const tot = subs.map(s => { const ms = s ? num(s.ms, 0, 60000) : null; return ms === null ? Infinity : ms + 500 * (num(s.err, 0, 99) || 0); });
+        const pts = [0, 0]; if (tot[0] < tot[1]) pts[0] = 1; else if (tot[1] < tot[0]) pts[1] = 1;
+        return { pts, info: { tot: tot.map(x => (x === Infinity ? null : Math.round(x))) } };
+      },
+      bot() { const ms = 4800 + rnd(3500); return { delay: ms, data: { ms, err: rnd(3) } }; },
+    },
+    spot: {
+      name: 'Jeu des différences', cat: 'speed', target: 3, maxRounds: 8,
+      rules: ['Deux grilles presque identiques s\'affichent, les mêmes chez vous deux.', 'Une seule case diffère : touche-la, dans l\'une ou l\'autre grille.', 'La bonne case touchée le plus vite marque. Une erreur et c\'est fini pour la manche. Premier à 3.'],
+      prompt() {
+        const grid = []; for (let i = 0; i < 25; i++) grid.push(rnd(24));
+        const i = rnd(25); let v; do v = rnd(24); while (v === grid[i]);
+        return { pub: { grid, diff: { i, v } }, priv: {} };
+      },
+      timeout: () => 15000,
+      score(p, priv, subs) {
+        const ok = subs.map(s => !!(s && s.i === p.diff.i)), ms = subs.map(s => (s ? num(s.ms, 0, 60000) : null));
+        const pts = [0, 0];
+        if (ok[0] && ok[1]) { if (ms[0] < ms[1]) pts[0] = 1; else if (ms[1] < ms[0]) pts[1] = 1; } else if (ok[0]) pts[0] = 1; else if (ok[1]) pts[1] = 1;
+        return { pts, info: { ok, ms, i: p.diff.i } };
+      },
+      bot(p) { const ms = 2200 + rnd(4500); return { delay: ms, data: { ms, i: Math.random() < 0.82 ? p.diff.i : (p.diff.i + 1) % 25 } }; },
+    },
+    blotto: {
+      name: 'Bataille de jetons', cat: 'nerve', target: 2, maxRounds: 6,
+      rules: ['Trois lots de valeurs différentes sont en jeu.', 'Répartis en secret 10 jetons entre les lots : celui qui en met le plus sur un lot le remporte (égalité : personne).', 'Le plus gros total de valeurs gagnées marque. Premier à 2.'],
+      prompt() { const lots = shuffle([1 + rnd(3), 4 + rnd(3), 7 + rnd(3)]); return { pub: { lots }, priv: {} }; },
+      timeout: () => 30000,
+      score(p, priv, subs) {
+        const bids = subs.map(s => { if (!s || !Array.isArray(s.b) || s.b.length !== 3) return [0, 0, 0]; const b = s.b.map(x => (Number.isInteger(x) && x >= 0 ? x : 0)); return b.reduce((a, c) => a + c, 0) <= 10 ? b : [0, 0, 0]; });
+        const tot = [0, 0];
+        p.lots.forEach((v, k) => { if (bids[0][k] > bids[1][k]) tot[0] += v; else if (bids[1][k] > bids[0][k]) tot[1] += v; });
+        const pts = [0, 0]; if (tot[0] > tot[1]) pts[0] = 1; else if (tot[1] > tot[0]) pts[1] = 1;
+        return { pts, info: { bids, tot } };
+      },
+      bot(p) { const b = [0, 0, 0]; for (let i = 0; i < 10; i++) { const w = p.lots.map(v => v + rnd(6)); b[w.indexOf(Math.max(...w))]++; } return { delay: 3000 + rnd(5000), data: { b } }; },
+    },
+    poker: {
+      name: 'Poker éclair', cat: 'nerve', target: 4, maxRounds: 10,
+      rules: ['Chacun reçoit une carte secrète, de 1 à 10.', 'Suis ou couche-toi. Si l\'autre se couche, tu gagnes 1 point. Si vous suivez tous les deux, la plus forte carte gagne 2 points.', 'Si vous vous couchez tous les deux, personne ne marque. Premier à 4.'],
+      prompt() { return { pub: {}, priv: { cards: [1 + rnd(10), 1 + rnd(10)] } }; },
+      secret: (p, priv) => [{ card: priv.cards[0] }, { card: priv.cards[1] }],
+      timeout: () => 20000,
+      score(p, priv, subs) {
+        const act = subs.map(s => (s && s.a === 'stay' ? 'stay' : 'fold'));
+        const pts = [0, 0], c = priv.cards;
+        if (act[0] === 'stay' && act[1] === 'fold') pts[0] = 1;
+        else if (act[1] === 'stay' && act[0] === 'fold') pts[1] = 1;
+        else if (act[0] === 'stay' && act[1] === 'stay' && c[0] !== c[1]) pts[c[0] > c[1] ? 0 : 1] = 2;
+        return { pts, info: { act, cards: c } };
+      },
+      bot(p, priv) { const c = priv.cards[1]; return { delay: 1500 + rnd(3000), data: { a: c >= 6 || Math.random() < 0.2 ? 'stay' : 'fold' } }; },
+    },
+    sequence: {
+      name: 'Suite logique', cat: 'brains', target: 3, maxRounds: 8,
+      rules: ['Une suite de nombres s\'affiche.', 'Trouve le nombre qui vient ensuite (souris ou touches 1 à 4). Une seule tentative.', 'La bonne réponse la plus rapide marque. Premier à 3.'],
+      ...quiz(() => {
+        const t = rnd(6); let s = [];
+        if (t === 0) { const a = 1 + rnd(20), d = 2 + rnd(9); for (let k = 0; k < 5; k++) s.push(a + k * d); }
+        else if (t === 1) { const a = 1 + rnd(4), r = 2 + rnd(2); for (let k = 0; k < 5; k++) s.push(a * r ** k); }
+        else if (t === 2) { const o = 1 + rnd(5); for (let k = 0; k < 5; k++) s.push((k + o) ** 2); }
+        else if (t === 3) { let a = 1 + rnd(4), b = a + 1 + rnd(3); s = [a, b]; while (s.length < 5) s.push(s[s.length - 1] + s[s.length - 2]); }
+        else if (t === 4) { const a = 30 + rnd(40), u = 3 + rnd(7), v = 1 + rnd(4); s = [a]; for (let k = 1; k < 5; k++) s.push(s[k - 1] + (k % 2 ? u : -v)); }
+        else { const a = 2 + rnd(5); s = [a]; for (let k = 1; k < 5; k++) s.push(s[k - 1] + k * a); }
+        const r = s.pop(), o = new Set([r]);
+        while (o.size < 4) { const v = r + (rnd(2) ? 1 : -1) * (1 + rnd(Math.max(4, Math.round(r * 0.15)))); if (v >= 0) o.add(v); }
+        const opts = shuffle([...o]);
+        return { q: s.join('  ·  ') + '  ·  ?', opts: opts.map(String), ok: opts.indexOf(r) };
+      }),
+    },
+    flags: {
+      name: 'Drapeaux', cat: 'brains', target: 3, maxRounds: 8,
+      rules: ['Un drapeau s\'affiche.', 'Trouve le pays parmi quatre propositions (souris ou touches 1 à 4). Une seule tentative.', 'La bonne réponse la plus rapide marque. Premier à 3.'],
+      ...quiz(() => {
+        const pickd = shuffle(FLAGS).slice(0, 4), f = pickd[0], opts = shuffle(pickd.map(x => x[0]));
+        return { q: { dir: f[1], cols: f[2] }, opts, ok: opts.indexOf(f[0]) };
+      }),
+    },
+    estimate: {
+      name: 'Estimations', cat: 'brains', target: 3, maxRounds: 8,
+      rules: ['Une question de culture générale demande un nombre.', 'Tape ton estimation, puis Entrée.', 'La réponse la plus proche (en pourcentage d\'écart) marque. Premier à 3.'],
+      prompt() { const f = pick(FACTS); return { pub: { q: f[0], unit: f[2] }, priv: { a: f[1] } }; },
+      timeout: () => 25000,
+      score(p, priv, subs) {
+        const v = subs.map(s => { const x = s ? parseFloat(String(s.v || '').replace(/\s/g, '').replace(',', '.')) : NaN; return isFinite(x) ? x : null; });
+        const e = v.map(x => (x === null ? Infinity : Math.abs(x - priv.a) / priv.a));
+        const pts = [0, 0]; if (e[0] < e[1]) pts[0] = 1; else if (e[1] < e[0]) pts[1] = 1;
+        return { pts, info: { a: priv.a, v, e: e.map(x => (x === Infinity ? null : x)) } };
+      },
+      bot(p, priv) { return { delay: 4000 + rnd(6000), data: { v: String(Math.round(priv.a * (1 + (Math.random() - 0.5) * 0.6))) } }; },
+    },
+    cascade: {
+      name: 'Calcul en cascade', cat: 'brains', target: 3, maxRounds: 8,
+      rules: ['Un nombre de départ s\'affiche, puis quatre opérations, une par une.', 'Calcule de tête, puis tape le résultat final.', 'Le bon résultat le plus rapide marque. Premier à 3.'],
+      prompt() {
+        let v = 2 + rnd(19); const start = v, steps = [];
+        for (let k = 0; k < 4; k++) {
+          const t = rnd(4);
+          if (t === 0) { const n = 2 + rnd(14); steps.push('+ ' + n); v += n; }
+          else if (t === 1 && v > 6) { const n = 1 + rnd(Math.min(15, v - 1)); steps.push('− ' + n); v -= n; }
+          else if (t === 2 && v < 40) { const n = 2 + rnd(2); steps.push('× ' + n); v *= n; }
+          else if (v % 2 === 0) { steps.push('÷ 2'); v /= 2; }
+          else { const n = 2 + rnd(9); steps.push('+ ' + n); v += n; }
+        }
+        return { pub: { start, steps, gap: 1700 }, priv: { a: v } };
+      },
+      timeout: p => p.gap * 5 + 15000,
+      score(p, priv, subs) {
+        const ok = subs.map(s => !!(s && parseInt(String(s.v || '').replace(/\s/g, ''), 10) === priv.a)), ms = subs.map(s => (s ? num(s.ms, 0, 60000) : null));
+        const pts = [0, 0];
+        if (ok[0] && ok[1]) { if (ms[0] < ms[1]) pts[0] = 1; else if (ms[1] < ms[0]) pts[1] = 1; } else if (ok[0]) pts[0] = 1; else if (ok[1]) pts[1] = 1;
+        return { pts, info: { a: priv.a, ok, ms, v: subs.map(s => (s ? String(s.v || '').slice(0, 12) : null)) } };
+      },
+      bot(p, priv) { const ms = 2000 + rnd(4000); return { delay: p.gap * 5 + ms, data: { v: String(Math.random() < 0.75 ? priv.a : priv.a + 1 + rnd(5)), ms } }; },
+    },
+    circle: {
+      name: 'Cercle parfait', cat: 'skill', target: 2, maxRounds: 5,
+      rules: ['Dessine un cercle d\'un seul trait, le plus rond possible.', 'Il doit être assez grand et faire presque tout le tour.', 'Le cercle le mieux noté sur 100 marque. Premier à 2.'],
+      prompt() { return { pub: {}, priv: {} }; },
+      timeout: () => 20000,
+      score(p, priv, subs) {
+        const sc = subs.map(s => (s ? circleScore(s.p) : 0));
+        const pts = [0, 0]; if (sc[0] > sc[1]) pts[0] = 1; else if (sc[1] > sc[0]) pts[1] = 1;
+        return { pts, info: { sc, p: subs.map(s => (s && Array.isArray(s.p) ? s.p.slice(0, 1600).map(v => Math.round(+v || 0)) : null)) } };
+      },
+      bot() {
+        const p = [], cx = 500, cy = 500, r = 260 + rnd(120), wob = 0.04 + Math.random() * 0.08, a0 = Math.random() * 6;
+        for (let k = 0; k < 90; k++) { const a = a0 + k / 90 * Math.PI * 2 * 0.98, rr = r * (1 + Math.sin(a * 3 + a0) * wob); p.push(Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr)); }
+        return { delay: 3000 + rnd(3000), data: { p } };
+      },
+    },
+    wire: {
+      name: 'Fil électrique', cat: 'skill', target: 2, maxRounds: 5,
+      rules: ['Pose ton curseur (ou ton doigt) sur la pastille verte pour démarrer.', 'Suis le chemin jusqu\'à l\'arrivée sans toucher les bords.', 'Chaque contact coûte 1,5 s. Le meilleur temps marque. Premier à 2.'],
+      prompt() {
+        const pts = [[0.06, 0.5]];
+        for (let i = 1; i <= 6; i++) pts.push([0.06 + i * 0.147, 0.18 + Math.random() * 0.64]);
+        pts.push([0.97, pts[pts.length - 1][1]]);
+        return { pub: { pts: pts.map(q => q.map(v => Math.round(v * 1000) / 1000)), w: 0.085 }, priv: {} };
+      },
+      timeout: () => 40000,
+      score(p, priv, subs) {
+        const tot = subs.map(s => { const ms = s ? num(s.ms, 0, 60000) : null; return ms === null ? Infinity : ms + 1500 * (num(s.hits, 0, 999) || 0); });
+        const pts = [0, 0]; if (tot[0] < tot[1]) pts[0] = 1; else if (tot[1] < tot[0]) pts[1] = 1;
+        return { pts, info: { tot: tot.map(x => (x === Infinity ? null : Math.round(x))) } };
+      },
+      bot() { const ms = 5500 + rnd(5000); return { delay: ms, data: { ms, hits: rnd(4) } }; },
+    },
+    rhythm: {
+      name: 'Le Métronome', cat: 'skill', target: 2, maxRounds: 5,
+      rules: ['Le métronome bat 6 fois : écoute et regarde le rythme.', 'Puis il se tait : continue de taper 6 fois au même tempo (clic ou Espace).', 'Le plus régulier, au plus près des battements invisibles, marque. Premier à 2.'],
+      prompt() { return { pub: { I: 480 + rnd(300), lead: 1200 }, priv: {} }; },
+      timeout: p => p.lead + p.I * 14 + 4000,
+      score(p, priv, subs) {
+        const err = subs.map(s => {
+          if (!s || !Array.isArray(s.t)) return Infinity;
+          const t = s.t.map(x => num(x, 0, 60000)).filter(x => x !== null).slice(0, 6);
+          if (t.length < 6) return Infinity;
+          return t.reduce((a, x, k) => a + Math.abs(x - (p.lead + (6 + k) * p.I)), 0) / 6;
+        });
+        const pts = [0, 0]; if (err[0] < err[1]) pts[0] = 1; else if (err[1] < err[0]) pts[1] = 1;
+        return { pts, info: { err: err.map(x => (x === Infinity ? null : Math.round(x))) } };
+      },
+      bot(p) { const t = []; for (let k = 0; k < 6; k++) t.push(p.lead + (6 + k) * p.I + (Math.random() - 0.5) * 2 * (40 + rnd(90))); return { delay: p.lead + 12 * p.I + 200, data: { t } }; },
+    },
+    emoji: {
+      name: 'Mime en emojis', cat: 'creative', kind: 'vote', voteMode: 'guess', voteSec: 30,
+      rules: ['Chaque duelliste reçoit en secret un titre (film, série, jeu vidéo ou expression).', 'Tu as 45 secondes pour le faire deviner avec 6 emojis au maximum.', 'Les spectateurs devinent chaque mime parmi 4 titres : celui qui est le mieux deviné gagne le duel.'],
+      prompt() {
+        const two = shuffle(MIME_TITLES).slice(0, 2), opts = [], ok = [];
+        two.forEach(t => { const o = shuffle([t[1], ...shuffle(MIME_TITLES.filter(x => x[1] !== two[0][1] && x[1] !== two[1][1])).slice(0, 3).map(x => x[1])]); opts.push(o); ok.push(o.indexOf(t[1])); });
+        return { pub: { sec: 45 }, priv: { titles: two, opts, ok } };
+      },
+      secret: (p, priv) => priv.titles.map(t => ({ kind: t[0], title: t[1] })),
+      timeout: p => p.sec * 1000 + 4000,
+      clean: cleanEmoji,
+      voteEntry: (entry, priv, author) => ({ e: entry ? entry.e : [], opts: priv.opts[author] }),
+      tallyVotes: tallyGuess,
+      voteInfo: priv => ({ titles: priv.titles.map(t => t[1]) }),
+      bot() { const e = []; for (let i = 0; i < 3 + rnd(3); i++) e.push(rnd(EMOJIS.length)); return { delay: 6000 + rnd(9000), data: { e } }; },
+    },
+    // ===== Créatif : le public vote =====
+    draw: {
+      name: 'Duel de dessin', cat: 'creative', kind: 'vote', voteSec: 25,
+      rules: ['Un sujet s\'affiche, le même pour vous deux.', 'Vous avez 60 secondes pour le dessiner. Les dessins restent anonymes.', 'Les spectateurs votent pour leur dessin préféré : le plus de votes gagne le duel.'],
+      prompt() { return { pub: { word: pick(DRAW_PROMPTS), sec: 60 }, priv: {} }; },
+      timeout: p => p.sec * 1000 + 4000,
+      clean: cleanDrawing,
+      bot() { return { delay: 5000 + rnd(4000), data: botDoodle() }; },
+    },
+    punch: {
+      name: 'Punchline', cat: 'creative', kind: 'vote', voteSec: 25,
+      rules: ['Une phrase à compléter s\'affiche, la même pour vous deux.', 'Vous avez 45 secondes pour écrire la réponse la plus drôle. Les réponses restent anonymes.', 'Les spectateurs votent pour leur préférée : le plus de votes gagne le duel.'],
+      prompt() { return { pub: { text: pick(PUNCH_PROMPTS), sec: 45 }, priv: {} }; },
+      timeout: p => p.sec * 1000 + 4000,
+      clean: cleanPunch,
+      bot() { return { delay: 6000 + rnd(8000), data: { t: pick(BOT_PUNCH) } }; },
+    },
     // ===== Nouveaux duels =====
     aim: {
       name: 'Chasse aux cibles', cat: 'speed', target: 2, maxRounds: 5,
@@ -476,8 +775,8 @@
     return { w: null };
   }
 
-  const CATS = { speed: 'Vitesse', nerve: 'Sang-froid', brains: 'Cerveau', skill: 'Adresse' };
-  const catalog = Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, cat: g.cat, rules: g.rules, target: g.target || null }));
+  const CATS = { speed: 'Vitesse', nerve: 'Sang-froid', brains: 'Cerveau', skill: 'Adresse', creative: 'Créatif' };
+  const catalog = Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, cat: g.cat, rules: g.rules, target: g.target || null, kind: g.kind || null }));
 
-  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim, stackSim, stackPeriod, norm, RPS };
+  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim, stackSim, stackPeriod, norm, RPS, tally, cleanDrawing, cleanPunch, EMOJIS, circleScore, distToPath };
 });

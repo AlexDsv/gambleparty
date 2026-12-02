@@ -346,6 +346,7 @@ function localEngine(gid, onEnd) {
     ({ pub, priv } = G.prompt(r));
     st = 'round';
     onPrompt({ r, prompt: pub, score });
+    if (G.secret) onSecret(G.secret(pub, priv)[0]);
     if (G.events) G.events(pub, priv).forEach(ev => T(() => onEvent({ type: ev.type, r, data: ev.data }), ev.at, rt));
     const b = G.bot(pub, priv);
     T(() => { if (st !== 'round' || subs[1]) return; subs[1] = b.data; onSubbed({ i: 1, r }); check(); }, b.delay, rt);
@@ -354,7 +355,21 @@ function localEngine(gid, onEnd) {
   const check = () => { if (subs[0] && subs[1]) T(end, 250, rt); };
   function end() {
     if (st !== 'round') return;
-    st = 'between'; rt.forEach(clearTimeout); rt.length = 0;
+    rt.forEach(clearTimeout); rt.length = 0;
+    if (G.kind === 'vote') {
+      st = 'voting';
+      const entries = subs.map(x => (x ? G.clean(x) : null)), order = LIB.shuffle([0, 1]), guess = G.voteMode === 'guess';
+      onVote({ r, entries: order.map(i => (G.voteEntry ? G.voteEntry(entries[i], priv, i) : entries[i])), voters: [], sec: 3, local: true, mode: G.voteMode || 'pick' });
+      T(() => {
+        st = 'between';
+        const ballots = guess ? [[LIB.rnd(4), LIB.rnd(4)], [LIB.rnd(4), LIB.rnd(4)]] : [LIB.rnd(2)];
+        const t = (G.tallyVotes || LIB.tally)(order, entries, ballots, priv), sc = [t.w === 0 ? 1 : 0, t.w === 1 ? 1 : 0];
+        onRound({ r, pts: sc, info: { entries, votes: t.votes, order, ...(G.voteInfo ? G.voteInfo(priv) : {}) }, score: sc, w: t.w, coin: t.coin });
+        T(() => finish(t.w), 3200);
+      }, 2800);
+      return;
+    }
+    st = 'between';
     const res = G.score(pub, priv, subs);
     score[0] += res.pts[0]; score[1] += res.pts[1];
     const { w, coin } = LIB.decide(G, score, r);
@@ -400,6 +415,52 @@ function onPrompt(m) {
   a.className = 'arena'; a.onpointerdown = null;
   CG[D.g.id].prompt(a, m.prompt);
 }
+// Vote du public : les deux créations, anonymes, dans un ordre tiré au hasard
+function onVote(m) {
+  if (!D) return;
+  D.timers.forEach(clearTimeout); D.timers = []; cancelAnimationFrame(D.raf); D.key = null;
+  const a = arena(), isDraw = D.g.id === 'draw';
+  const canVote = !D.eng && S && m.voters.includes(ME.id);
+  if (m.mode === 'guess') return guessVote(a, m, canVote);
+  a.className = 'arena'; a.onpointerdown = null;
+  const head = canVote ? 'Vote pour ta création préférée' : D.eng ? 'Le jury (le bot) vote au hasard…' : D.i >= 0 ? 'Le public vote… croise les doigts' : 'Vote en cours';
+  a.innerHTML = `<p class="hint">${head}</p><div class="entries">${m.entries.map((e, k) => `<div class="entry"><div class="elabel">${isDraw ? 'Dessin' : 'Réponse'} ${'AB'[k]}</div>
+    ${isDraw ? `<canvas class="canvas" data-e="${k}" aria-label="Dessin ${'AB'[k]}"></canvas>` : `<div class="punchcard">${e && e.t ? esc(e.t) : '<i>(rien écrit)</i>'}</div>`}
+    ${canVote ? `<button class="go sm" data-vote="${k}">Voter ${'AB'[k]}</button>` : ''}</div>`).join('')}</div>
+    <p class="hint"><span id="vn">0 vote</span> · <span class="timer" id="vtm">${m.sec} s</span></p>`;
+  [0, 1].forEach(k => stat(k, `${tag(who(k))} attend le verdict`));
+  if (isDraw) requestAnimationFrame(() => a.querySelectorAll('canvas[data-e]').forEach(cv => { sizeCanvas(cv); paint(cv, (m.entries[+cv.dataset.e] || { strokes: [] }).strokes); }));
+  const end = now() + m.sec * 1000;
+  const tick = () => { const e = $('#vtm'); if (!e) return; e.textContent = Math.max(0, Math.ceil((end - now()) / 1000)) + ' s'; later(tick, 250); };
+  tick();
+  if (!canVote) return;
+  a.querySelectorAll('[data-vote]').forEach(b => { b.onclick = () => {
+    socket.emit('duel:ballot', { k: +b.dataset.vote }); beep(700, 0.06);
+    a.querySelectorAll('[data-vote]').forEach(x => { x.disabled = true; });
+    b.textContent = 'Ton vote'; b.closest('.entry').classList.add('picked');
+  }; });
+}
+// Mime en emojis : chaque spectateur devine le titre de chaque mime
+function guessVote(a, m, canVote) {
+  D.timers.forEach(clearTimeout); D.timers = [];
+  const sel = [null, null];
+  const head = canVote ? 'Devine le titre de chaque mime' : D.eng ? 'Le jury (le bot) devine au hasard…' : D.i >= 0 ? 'Les spectateurs devinent tes emojis…' : 'Les spectateurs devinent';
+  const draw = () => {
+    a.innerHTML = `<p class="hint">${head}</p><div class="entries">${m.entries.map((e, k) => `<div class="entry"><div class="elabel">Mime ${'AB'[k]}</div>
+      <div class="mimes">${e.e.length ? e.e.map(i => LIB.EMOJIS[i]).join('') : '<i class="hint">(rien)</i>'}</div>
+      <div class="gopts">${e.opts.map((o, j) => `<button class="ghost" data-g="${k}:${j}" aria-pressed="${sel[k] === j}" ${canVote ? '' : 'disabled'}>${esc(o)}</button>`).join('')}</div></div>`).join('')}</div>
+      ${canVote ? `<button class="go sm" id="gok" style="width:auto;padding:10px 26px" ${sel[0] == null && sel[1] == null ? 'disabled' : ''}>Valider mes réponses</button>` : ''}
+      <p class="hint"><span id="vn">0 vote</span> · <span class="timer" id="vtm">${m.sec} s</span></p>`;
+    if (!canVote) return;
+    a.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => { const [k, j] = b.dataset.g.split(':').map(Number); sel[k] = j; const n = $('#vn').textContent; draw(); $('#vn').textContent = n; }; });
+    $('#gok').onclick = () => { socket.emit('duel:ballot', { g: sel }); beep(700, 0.06); a.querySelectorAll('button').forEach(x => { x.disabled = true; }); $('#gok').textContent = 'Réponses envoyées'; };
+  };
+  draw();
+  const end = now() + m.sec * 1000;
+  const tick = () => { const e = $('#vtm'); if (!e) return; e.textContent = Math.max(0, Math.ceil((end - now()) / 1000)) + ' s'; later(tick, 250); };
+  tick();
+}
+function onSecret(data) { if (D && CG[D.g.id].secret) CG[D.g.id].secret(data); }
 function onSubbed(m) { if (D && m.r === D.r) stat(m.i, `${tag(who(m.i))} a répondu`, 'ok'); }
 function onEvent(m) { if (D && m.r === D.r && CG[D.g.id].event) CG[D.g.id].event(m); }
 function onTug(rope) { if (D && CG[D.g.id].tug) CG[D.g.id].tug(rope); }
@@ -422,6 +483,9 @@ socket.on('duel:subbed', m => { if (D && !D.eng) onSubbed(m); });
 socket.on('duel:event', m => { if (D && !D.eng) onEvent(m); });
 socket.on('duel:tug', m => { if (D && !D.eng) onTug(m.rope); });
 socket.on('duel:round', m => { if (D && !D.eng) onRound(m); });
+socket.on('duel:vote', m => { if (D && !D.eng) onVote(m); });
+socket.on('duel:secret', m => { if (D && !D.eng && m.r === D.r) onSecret(m.data); });
+socket.on('duel:voted', m => { if (D && !D.eng && m.r === D.r) { const e = $('#vn'); if (e) e.textContent = plural(m.n, 'vote'); } });
 addEventListener('keydown', e => {
   if (D && D.key && !e.repeat && !e.target.matches('input,textarea')) { if (D.key(e)) e.preventDefault(); }
 });
@@ -438,6 +502,55 @@ function typed(a, head, hint) {
   i.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
 }
 const typedLines = info => [0, 1].map(k => (info.ok[k] ? `juste en ${f2(info.ms[k])}` : info.w[k] ? `« ${esc(info.w[k])} » (faux)` : 'pas de réponse'));
+
+
+
+// ----- Pack rejouabilité : aides de dessin -----
+const flagSvg = f => `<svg class="scene" viewBox="0 0 300 200" style="max-width:300px;border-radius:12px;box-shadow:0 12px 30px #0008" role="img" aria-label="Drapeau">${f.cols.map((c, k) => (f.dir === 'v' ? `<rect x="${k * 300 / f.cols.length}" y="0" width="${300 / f.cols.length + 1}" height="200" fill="${c}"/>` : `<rect x="0" y="${k * 200 / f.cols.length}" width="300" height="${200 / f.cols.length + 1}" fill="${c}"/>`)).join('')}</svg>`;
+const SHAPES = ['●', '▲', '■', '◆', '★', '✚'], SHCOL = ['#ff4fa3', '#3ff0c3', '#ffc94d', '#5b8cff'];
+const sym = v => `<span style="color:${SHCOL[Math.floor(v / 6)]}">${SHAPES[v % 6]}</span>`;
+const ARROWS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'], ARROW_LABEL = ['Haut', 'Droite', 'Bas', 'Gauche'];
+const arrowSvg = (d, inv) => `<svg viewBox="-50 -50 100 100" width="150" class="pop" style="transform:rotate(${d * 90}deg);filter:drop-shadow(0 0 18px ${inv ? '#ff4fa3' : '#8b5cf6'})" aria-label="Flèche"><path d="M0 -42 L34 0 L12 0 L12 40 L-12 40 L-12 0 L-34 0 Z" fill="${inv ? '#ff4fa3' : '#8b5cf6'}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`;
+const cardHtml = (v, hidden) => `<div class="pcard ${hidden ? 'back' : ''}">${hidden ? '' : `<b>${v}</b><span>${v}</span>`}</div>`;
+function strokeCanvas(cv, pts, color, clear) {
+  const ctx = cv.getContext('2d'), W = cv.width, k = W / 1000;
+  if (clear) { ctx.fillStyle = '#120a2a'; ctx.fillRect(0, 0, W, W); }
+  if (!pts || pts.length < 4) return;
+  ctx.strokeStyle = color; ctx.lineWidth = 9 * k; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = color; ctx.shadowBlur = 12 * k;
+  ctx.beginPath(); ctx.moveTo(pts[0] * k, pts[1] * k); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i] * k, pts[i + 1] * k); ctx.stroke(); ctx.shadowBlur = 0;
+}
+function numberInput(a, label, onSend) {
+  a.insertAdjacentHTML('beforeend', `<div class="row" style="justify-content:center"><input class="typebox" id="nv" inputmode="decimal" autocomplete="off" aria-label="${label}" style="max-width:220px"><button class="go sm" id="nvok" style="width:auto;margin:0;padding:10px 22px">Valider</button></div>`);
+  const i = $('#nv'), send = () => { if (D.sent || !i.value.trim()) return; onSend(i.value); i.disabled = true; $('#nvok').disabled = true; };
+  i.focus(); i.addEventListener('keydown', e => { if (e.key === 'Enter') send(); }); $('#nvok').onclick = send;
+}
+
+// ----- Créatif : toile de dessin -----
+const PALETTE = ['#1b1236', '#ff4fa3', '#8b5cf6', '#14a37f', '#ffb02e', '#5b8cff', '#e5493a', '#ffffff'];
+const SIZES = [5, 12, 30];
+function sizeCanvas(cv) { const w = cv.getBoundingClientRect().width || 300; cv.width = cv.height = Math.round(w * Math.min(2, window.devicePixelRatio || 1)); }
+function paint(cv, strokes, blank = true) {
+  const ctx = cv.getContext('2d'), W = cv.width, k = W / 1000;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, W);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const st of strokes) {
+    const p = st.p; ctx.strokeStyle = PALETTE[st.c] || '#000'; ctx.lineWidth = SIZES[st.s] * k;
+    ctx.beginPath(); ctx.moveTo(p[0] * k, p[1] * k);
+    if (p.length === 2) ctx.lineTo(p[0] * k + 0.1, p[1] * k);
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] * k, p[i + 1] * k);
+    ctx.stroke();
+  }
+  if (blank && !strokes.length) { ctx.fillStyle = '#b3a8d8'; ctx.font = `700 ${Math.round(W / 16)}px Manrope,sans-serif`; ctx.textAlign = 'center'; ctx.fillText('(page blanche)', W / 2, W / 2); }
+}
+function countdown(id, sec, done) {
+  const end = now() + sec * 1000;
+  const tick = () => { const e = $('#' + id); if (!e) return; const r = Math.max(0, Math.ceil((end - now()) / 1000)); e.textContent = r + ' s'; e.style.color = r <= 10 ? 'var(--pink)' : ''; if (r <= 0) return done(); later(tick, 250); };
+  tick();
+}
+function entriesView(info, isDraw) {
+  return `<div class="entries">${[0, 1].map(k => `<div class="entry ${info.votes[k] >= info.votes[1 - k] ? 'top' : ''}"><div class="elabel">${esc(who(k).name)} : ${plural(info.votes[k], 'vote')}</div>
+    ${isDraw ? `<canvas class="canvas" data-a="${k}"></canvas>` : `<div class="punchcard" style="border-color:${who(k).color}">${info.entries[k] && info.entries[k].t ? esc(info.entries[k].t) : '<i>(rien écrit)</i>'}</div>`}</div>`).join('')}</div>`;
+}
 
 // Dé : 0 = face vide
 function dieSvg(v) {
@@ -574,14 +687,15 @@ const shotMark = (q, color) => `<g transform="translate(${q[0] * 100} ${q[1] * 1
 // Jetons du Bluff
 const stack = (n, color) => `<div class="stack">${Array.from({ length: n }, () => `<i style="--c:${color}"></i>`).join('') || '<span class="hint">main vide</span>'}</div>`;
 
-const quizHint = { math: 'Combien ça fait ?', odd: 'Trouve l\'intrus', stroop: 'De quelle couleur est l\'encre ?', glance: 'Combien de points ?' };
+const quizHint = { math: 'Combien ça fait ?', odd: 'Trouve l\'intrus', stroop: 'De quelle couleur est l\'encre ?', glance: 'Combien de points ?', sequence: 'Quel nombre vient ensuite ?', flags: 'Quel est ce pays ?' };
 const quizC = {
   prompt(a, p) {
     const id = D.g.id, n = p.opts.length;
     const q = id === 'stroop' ? `<div class="q" style="color:${esc(p.q.color)};background:#120a2a;border:1px solid #ffffff22">${esc(p.q.word)}</div>`
       : id === 'glance' ? `<svg class="scene" id="dots" viewBox="0 0 100 60" style="max-width:440px;background:#ffffff08;border-radius:16px">${p.q.dots.map(([x, y]) => `<circle cx="${x * 100}" cy="${y * 60}" r="1.9" fill="#3ff0c3"/>`).join('')}</svg>`
-      : id === 'odd' ? '' : `<div class="q">${esc(p.q)}</div>`;
-    a.innerHTML = `<p class="hint">${quizHint[id]}</p>${q}<div class="opts n${n}">${p.opts.map((o, k) => `<button class="opt ${id === 'odd' ? 'glyph' : id === 'stroop' ? 'word' : ''}" data-k="${k}" ${mine() ? '' : 'disabled'}>${esc(o)}<span class="kb">${k + 1}</span></button>`).join('')}</div>`;
+      : id === 'flags' ? flagSvg(p.q)
+      : id === 'odd' ? '' : `<div class="q"${id === 'sequence' ? ' style="font-size:clamp(20px,5.5vw,34px)"' : ''}>${esc(p.q)}</div>`;
+    a.innerHTML = `<p class="hint">${quizHint[id]}</p>${q}<div class="opts n${n}">${p.opts.map((o, k) => `<button class="opt ${id === 'odd' ? 'glyph' : id === 'stroop' || id === 'flags' ? 'word' : ''}" data-k="${k}" ${mine() ? '' : 'disabled'}>${esc(o)}<span class="kb">${k + 1}</span></button>`).join('')}</div>`;
     D.opts = p.opts;
     if (id === 'glance') later(() => { const d = $('#dots'); if (d) d.innerHTML = '<text x="50" y="38" text-anchor="middle" font-size="22" font-weight="800" fill="#ff4fa3">?</text>'; }, 1500);
     if (!mine()) return;
@@ -706,6 +820,294 @@ const CG = {
   },
   math: quizC, odd: quizC, stroop: quizC,
   glance: quizC,
+  sequence: quizC, flags: quizC,
+  quickdraw: {
+    prompt(a, p) {
+      a.innerHTML = `<p class="hint" id="qh">${mine() ? 'Attends la cible… et dégaine !' : 'Les duellistes attendent la cible'}</p><div class="aimf" id="qf"></div>`;
+      const f = $('#qf'); let t = null;
+      f.style.background = '#05020e';
+      later(() => { t = now(); beep(880); f.style.background = ''; f.innerHTML = `<button class="tgtbtn pop" style="left:${p.x * 100}%;top:${p.y * 100}%" aria-label="Cible"></button>`; $('#qh').textContent = 'FEU !'; }, p.delay);
+      if (!mine()) return;
+      f.onpointerdown = e => {
+        if (D.sent) return;
+        if (t == null) { e.preventDefault(); dsend({ foul: true }); $('#qh').textContent = 'Trop tôt !'; return; }
+        if (e.target.closest('.tgtbtn')) { e.preventDefault(); const ms = now() - t; dsend({ ms }); $('#qh').textContent = `${Math.round(ms)} ms`; f.innerHTML = ''; }
+      };
+    },
+    round(a, info) { return info.v.map(reactLine); },
+  },
+  arrows: {
+    prompt(a, p) {
+      if (!mine()) { a.innerHTML = `${arrowSvg(0, false)}${arrowSvg(2, true)}<p class="hint">Les duellistes enchaînent les flèches (les roses s'inversent)</p>`; return; }
+      let i = 0, err = 0;
+      const show = () => { a.innerHTML = `<p class="hint">${i + 1} / ${p.seq.length}${err ? ` · ${err} erreur${err > 1 ? 's' : ''}` : ''}</p>${arrowSvg(p.seq[i].d, p.seq[i].inv)}<p class="hint">${p.seq[i].inv ? 'Rose : direction opposée !' : 'Même direction'}</p>
+        <div class="arrowpad">${[3, 0, 2, 1].map(d => `<button class="ghost" data-d="${d}" aria-label="${ARROW_LABEL[d]}">${['↑', '→', '↓', '←'][d]}</button>`).join('')}</div>`;
+        a.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => press(+b.dataset.d); }); };
+      const press = d => {
+        if (D.sent) return;
+        const want = p.seq[i].inv ? (p.seq[i].d + 2) % 4 : p.seq[i].d;
+        if (d === want) beep(500 + i * 30, 0.04); else { err++; beep(140, 0.12, 'sawtooth'); }
+        i++;
+        if (i === p.seq.length) { const ms = now() - D.t0; dsend({ ms, err }); a.innerHTML = `<div class="big">${f2(ms + err * 500)}</div><p class="hint">${err} erreur${err > 1 ? 's' : ''} comprise${err > 1 ? 's' : ''}</p>`; return; }
+        show();
+      };
+      D.key = e => { const d = ARROWS.indexOf(e.code); if (d >= 0) { press(d); return true; } };
+      show();
+    },
+    round(a, info) { return info.tot.map(t => (t == null ? 'pas fini' : `${f2(t)} pénalités comprises`)); },
+  },
+  spot: {
+    prompt(a, p) {
+      const g2 = p.grid.slice(); g2[p.diff.i] = p.diff.v;
+      a.innerHTML = `<p class="hint" id="sh">${mine() ? 'Trouve la case qui diffère' : 'Une case diffère entre les deux grilles'}</p><div class="spotwrap">${[p.grid, g2].map(g => `<div class="spotg">${g.map((v, i) => `<button class="spotc" data-i="${i}" ${mine() ? '' : 'disabled'}>${sym(v)}</button>`).join('')}</div>`).join('')}</div>`;
+      if (!mine()) return;
+      a.querySelectorAll('.spotc').forEach(b => { b.onclick = () => {
+        if (D.sent) return;
+        const i = +b.dataset.i; dsend({ i, ms: now() - D.t0 });
+        a.querySelectorAll(`.spotc[data-i="${i}"]`).forEach(x => x.classList.add('mine'));
+        $('#sh').textContent = i === p.diff.i ? 'Trouvé !' : 'Raté…'; beep(i === p.diff.i ? 880 : 140, 0.1);
+      }; });
+    },
+    round(a, info) {
+      a.querySelectorAll(`.spotc[data-i="${info.i}"]`).forEach(x => x.classList.add('good'));
+      return [0, 1].map(k => (info.ok[k] ? `trouvé en ${f2(info.ms[k])}` : info.ms[k] != null ? 'mauvaise case' : 'pas trouvé'));
+    },
+  },
+  blotto: {
+    prompt(a, p) {
+      D.lots = p.lots;
+      if (!mine()) { a.innerHTML = `<div class="lots">${p.lots.map(v => `<div class="lot"><span class="hint">Lot</span><b>${v}</b><span class="hint">points</span></div>`).join('')}</div><p class="hint">Les duellistes répartissent leurs 10 jetons en secret</p>`; return; }
+      const b = [0, 0, 0];
+      const draw = () => {
+        const left = 10 - b.reduce((x, y) => x + y, 0);
+        a.innerHTML = `<p class="hint">Répartis tes 10 jetons : il en reste <b class="hot">${left}</b></p><div class="lots">${p.lots.map((v, k) => `<div class="lot"><span class="hint">Lot de</span><b>${v}</b><span class="hint">points</span>
+          <div class="stack" style="flex-wrap:wrap;justify-content:center;max-width:110px">${Array.from({ length: b[k] }, () => '<i style="--c:#ffc94d"></i>').join('')}</div>
+          <div class="row" style="justify-content:center"><button class="ic" data-m="${k}" aria-label="Retirer un jeton du lot ${v}" ${b[k] ? '' : 'disabled'}>−</button><b class="bid">${b[k]}</b><button class="ic" data-p="${k}" aria-label="Ajouter un jeton au lot ${v}" ${left ? '' : 'disabled'}>+</button></div></div>`).join('')}</div>
+          <button class="bigbtn" id="bok" ${left === 10 ? 'disabled' : ''}>Valider</button>`;
+        a.querySelectorAll('[data-p]').forEach(x => { x.onclick = () => { b[+x.dataset.p]++; beep(600, 0.03); draw(); }; });
+        a.querySelectorAll('[data-m]').forEach(x => { x.onclick = () => { b[+x.dataset.m]--; draw(); }; });
+        $('#bok').onclick = () => { dsend({ b: b.slice() }); a.querySelectorAll('button').forEach(x => { x.disabled = true; }); $('#bok').textContent = 'Envoyé'; };
+      };
+      draw();
+    },
+    round(a, info) {
+      const lots = D.lots || [0, 0, 0];
+      a.innerHTML = `<div class="lots">${[0, 1, 2].map(k => { const w = info.bids[0][k] > info.bids[1][k] ? 0 : info.bids[1][k] > info.bids[0][k] ? 1 : -1; return `<div class="lot" style="${w >= 0 ? `border-color:${who(w).color}` : ''}"><span class="hint">Lot</span><b>${lots[k] || '?'}</b><span>${esc(who(0).name)} : ${info.bids[0][k]}</span><span>${esc(who(1).name)} : ${info.bids[1][k]}</span></div>`; }).join('')}</div>`;
+      return info.tot.map(t => `${t} point${t > 1 ? 's' : ''} de lots`);
+    },
+  },
+  poker: {
+    prompt(a) {
+      a.innerHTML = mine() ? '<div class="hands">' + cardHtml(0, true) + '</div><p class="hint">Ta carte arrive…</p>' : `<div class="hands">${cardHtml(0, true)}${cardHtml(0, true)}</div><p class="hint">Chacun regarde sa carte en secret</p>`;
+    },
+    secret(data) {
+      const a = arena(); D.card = data.card;
+      a.innerHTML = `<p class="hint">Ta carte</p><div class="hands">${cardHtml(data.card)}</div><div class="row" style="justify-content:center"><button class="bigbtn" data-a="stay">Suivre</button><button class="ghost" data-a="fold" style="min-width:140px">Se coucher</button></div><p class="hint">Touches 1 (suivre) et 2 (se coucher)</p>`;
+      const choose = v => { if (D.sent) return; dsend({ a: v }); a.querySelectorAll('[data-a]').forEach(b => { b.disabled = true; }); a.querySelector(`[data-a="${v}"]`).textContent = v === 'stay' ? 'Tu suis' : 'Tu te couches'; };
+      a.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => choose(b.dataset.a); });
+      D.key = e => { if (e.code === 'Digit1') { choose('stay'); return true; } if (e.code === 'Digit2') { choose('fold'); return true; } };
+    },
+    round(a, info) {
+      a.innerHTML = `<div class="hands">${[0, 1].map(k => `<div class="hand pop">${cardHtml(info.cards[k])}<b>${esc(who(k).name)}</b><span class="hint">${info.act[k] === 'stay' ? 'suit' : 'se couche'}</span></div>`).join('')}</div>`;
+      return [0, 1].map(k => `${info.act[k] === 'stay' ? 'suit' : 'se couche'} avec un ${info.cards[k]}`);
+    },
+  },
+  estimate: {
+    prompt(a, p) {
+      D.unit = p.unit;
+      a.innerHTML = `<p class="hint">Estimation</p><div class="punchq">${esc(p.q)}${p.unit ? ` <span class="hint">(en ${esc(p.unit)})</span>` : ''}</div>`;
+      if (mine()) numberInput(a, 'Ton estimation', v => dsend({ v }));
+      else a.insertAdjacentHTML('beforeend', '<p class="hint">Les duellistes tapent leur estimation</p>');
+    },
+    round(a, info) {
+      a.innerHTML = `<p class="hint">La bonne réponse</p><div class="q">${info.a.toLocaleString('fr-FR')} ${esc(D.unit || '')}</div>`;
+      return [0, 1].map(k => (info.v[k] == null ? 'pas de réponse' : `${info.v[k].toLocaleString('fr-FR')} (écart ${Math.round(info.e[k] * 100)} %)`));
+    },
+  },
+  cascade: {
+    prompt(a, p) {
+      a.innerHTML = `<p class="hint">Calcule de tête</p><div class="q" id="cq">${p.start}</div><div class="row" id="cs" style="justify-content:center;font:800 22px Manrope,sans-serif;min-height:34px"></div>`;
+      p.steps.forEach((st, k) => later(() => { $('#cq').textContent = st; $('#cq').classList.remove('pop'); void $('#cq').offsetWidth; $('#cq').classList.add('pop'); beep(400 + k * 80, 0.05); $('#cs').textContent = [p.start, ...p.steps.slice(0, k + 1)].join('  '); }, p.gap * (k + 1)));
+      later(() => {
+        $('#cq').textContent = '= ?';
+        if (!mine()) return;
+        const t = now();
+        numberInput(a, 'Résultat', v => dsend({ v, ms: now() - t }));
+      }, p.gap * (p.steps.length + 1));
+    },
+    round(a, info) {
+      a.insertAdjacentHTML('beforeend', `<p class="hint">Résultat : <b class="hot">${info.a}</b></p>`);
+      return [0, 1].map(k => (info.ok[k] ? `juste en ${f2(info.ms[k])}` : info.v[k] ? `${esc(info.v[k])} (faux)` : 'pas de réponse'));
+    },
+  },
+  circle: {
+    prompt(a) {
+      if (!mine()) { a.innerHTML = '<div class="big">○</div><p class="hint">Les duellistes dessinent leur plus beau cercle</p>'; return; }
+      a.innerHTML = '<p class="hint" id="ch">Dessine un cercle d\'un seul trait</p><canvas class="canvas" id="cc" aria-label="Zone de dessin du cercle"></canvas>';
+      const cv = $('#cc'); sizeCanvas(cv); strokeCanvas(cv, [], '#fff', true);
+      let pts = null;
+      const pos = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1000), Math.round((e.clientY - r.top) / r.height * 1000)]; };
+      cv.onpointerdown = e => { if (D.sent) return; e.preventDefault(); cv.setPointerCapture(e.pointerId); pts = pos(e); strokeCanvas(cv, [], '#fff', true); };
+      cv.onpointermove = e => { if (!pts || pts.length > 3000) return; const [x, y] = pos(e), n = pts.length; if (Math.hypot(x - pts[n - 2], y - pts[n - 1]) < 5) return; pts.push(x, y); strokeCanvas(cv, pts.slice(-4), '#3ff0c3'); };
+      cv.onpointerup = () => {
+        if (!pts || D.sent) return;
+        const sc = LIB.circleScore(pts);
+        if (pts.length < 80) { $('#ch').textContent = 'Trop petit ou trop court : recommence'; pts = null; return; }
+        dsend({ p: pts }); $('#ch').textContent = `Rondeur : ${fm(sc)} / 100`; pts = null;
+      };
+    },
+    round(a, info) {
+      a.innerHTML = `<canvas class="canvas" id="cr"></canvas>`;
+      const cv = $('#cr'); sizeCanvas(cv); strokeCanvas(cv, [], '#fff', true);
+      [0, 1].forEach(k => strokeCanvas(cv, info.p[k], who(k).color));
+      return info.sc.map(v => `${fm(v)} / 100`);
+    },
+  },
+  wire: {
+    prompt(a, p) {
+      const P = p.pts.map(([x, y]) => [x * 1000, y * 600]), half = p.w * 600 / 2, line = P.map(q => q.join(',')).join(' ');
+      const segs = []; let tot = 0; for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); segs.push([tot, l]); tot += l; }
+      a.innerHTML = `<p class="hint" id="wh">${mine() ? 'Pose ton curseur sur la pastille verte' : 'Les duellistes suivent le fil'}</p>
+        <svg class="scene wiresvg" id="ws" viewBox="0 0 1000 600" role="img" aria-label="Parcours"><rect width="1000" height="600" rx="24" fill="#05020e"/>
+        <polyline points="${line}" fill="none" stroke="#8b5cf6" stroke-opacity=".35" stroke-width="${half * 2}" stroke-linecap="round" stroke-linejoin="round" id="wc"/>
+        <polyline points="${line}" fill="none" stroke="#c6b2ff" stroke-width="3" stroke-dasharray="10 10"/>
+        <circle cx="${P[0][0]}" cy="${P[0][1]}" r="${half}" fill="#3ff0c3"/><rect x="${P[P.length - 1][0] - 24}" y="${P[P.length - 1][1] - half}" width="40" height="${half * 2}" rx="8" fill="#ff4fa3"/>
+        <circle id="wd" r="9" fill="#fff" opacity="0"/></svg>`;
+      if (!mine()) return;
+      const sv = $('#ws'); let st = 'wait', t0 = 0, hits = 0, out = false, prog = 0;
+      const proj = (x, y) => { let best = Infinity, at = 0; for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], [bx, by] = P[i], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))), d = Math.hypot(x - ax - t * dx, y - ay - t * dy); if (d < best) { best = d; at = segs[i - 1][0] + t * segs[i - 1][1]; } } return [best, at]; };
+      sv.onpointermove = sv.onpointerdown = e => {
+        if (D.sent) return;
+        const r = sv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 1000, y = (e.clientY - r.top) / r.height * 600;
+        const dot = $('#wd'); dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('opacity', 1);
+        const [d, at] = proj(x, y);
+        if (st === 'wait') { if (Math.hypot(x - P[0][0], y - P[0][1]) < half) { st = 'run'; t0 = now(); beep(700, 0.05); $('#wh').textContent = 'C\'est parti ! Ne touche pas les bords'; } return; }
+        if (d > half) { if (!out) { out = true; hits++; beep(120, 0.15, 'sawtooth'); $('#wc').setAttribute('stroke', '#ff5a6e'); $('#wh').textContent = `Touché ! ${hits} contact${hits > 1 ? 's' : ''}`; } return; }
+        if (out) { out = false; $('#wc').setAttribute('stroke', '#8b5cf6'); }
+        if (at <= prog + 60) prog = Math.max(prog, at);
+        if (prog >= tot - 30) { const ms = now() - t0; dsend({ ms, hits }); $('#wh').textContent = `Arrivé en ${f2(ms)} + ${hits} contact${hits > 1 ? 's' : ''}`; }
+      };
+    },
+    round(a, info) { return info.tot.map(t => (t == null ? 'pas arrivé' : `${f2(t)} pénalités comprises`)); },
+  },
+  rhythm: {
+    prompt(a, p) {
+      a.innerHTML = `<p class="hint" id="rh">Écoute le rythme…</p><div class="pulse" id="rp"></div><div class="row" id="rt" style="justify-content:center;min-height:24px"></div>`;
+      for (let k = 0; k < 6; k++) later(() => { const e = $('#rp'); if (!e) return; e.classList.remove('beat'); void e.offsetWidth; e.classList.add('beat'); beep(880, 0.06, 'triangle'); }, p.lead + k * p.I);
+      later(() => { $('#rh').textContent = mine() ? 'À toi : continue le rythme, 6 fois' : 'Les duellistes continuent le rythme'; $('#rp').classList.add('off'); }, p.lead + 5 * p.I + 120);
+      if (!mine()) return;
+      const t = [];
+      tapArea(a, () => {
+        if (D.sent) return;
+        const x = now() - D.t0;
+        if (x < p.lead + 5.5 * p.I) return;
+        t.push(x); beep(520, 0.04);
+        $('#rt').innerHTML = t.map(() => '<i class="tapdot"></i>').join('');
+        if (t.length === 6) { dsend({ t }); $('#rh').textContent = 'Envoyé'; }
+      });
+    },
+    round(a, info) { return info.err.map(e => (e == null ? 'pas assez de tapes' : `écart moyen de ${e} ms`)); },
+  },
+  emoji: {
+    prompt(a, p) {
+      D.mimeSec = p.sec;
+      if (!mine()) { a.innerHTML = `<div class="big">Les mimes se préparent…</div><p class="hint">Chacun a reçu un titre secret · <span class="timer" id="mtm">${p.sec} s</span></p>`; countdown('mtm', p.sec, () => {}); return; }
+      a.innerHTML = '<p class="hint">Ton titre secret arrive…</p>';
+    },
+    secret(data) {
+      const a = arena(), e = [];
+      a.innerHTML = `<p class="hint">${esc(data.kind)} à faire deviner</p><div class="punchq">${esc(data.title)}</div>
+        <div class="mimes" id="me"></div>
+        <div class="emojis">${LIB.EMOJIS.map((x, i) => `<button data-e="${i}" aria-label="Emoji ${i + 1}">${x}</button>`).join('')}</div>
+        <div class="row" style="justify-content:center"><span class="timer" id="mtm">${D.mimeSec} s</span><button class="ghost tsm" id="mdel">Effacer le dernier</button><button class="go sm" id="mok" style="width:auto;margin:0;padding:10px 22px">Envoyer</button></div>`;
+      const show = () => { $('#me').innerHTML = e.length ? e.map(i => LIB.EMOJIS[i]).join('') : '<span class="hint">Choisis jusqu\'à 6 emojis</span>'; };
+      a.querySelectorAll('[data-e]').forEach(b => { b.onclick = () => { if (D.sent || e.length >= 6) return; e.push(+b.dataset.e); beep(600, 0.03); show(); }; });
+      $('#mdel').onclick = () => { e.pop(); show(); };
+      const send = () => { if (D.sent) return; dsend({ e: e.slice() }); a.querySelectorAll('button').forEach(b => { b.disabled = true; }); $('#mok').textContent = 'Envoyé'; };
+      $('#mok').onclick = send;
+      show();
+      countdown('mtm', D.mimeSec, send);
+    },
+    round(a, info) {
+      a.innerHTML = `<p class="hint">Les réponses</p><div class="entries">${[0, 1].map(k => `<div class="entry ${info.votes[k] >= info.votes[1 - k] ? 'top' : ''}"><div class="elabel">${esc(who(k).name)}</div><div class="mimes">${info.entries[k] && info.entries[k].e.length ? info.entries[k].e.map(i => LIB.EMOJIS[i]).join('') : '(rien)'}</div><div class="punchcard" style="min-height:70px;border-color:${who(k).color}">${esc(info.titles[k])}</div><span class="hint">${info.votes[k]} bonne${info.votes[k] > 1 ? 's' : ''} réponse${info.votes[k] > 1 ? 's' : ''}</span></div>`).join('')}</div>`;
+      return info.votes.map(v => `deviné ${v} fois`);
+    },
+  },
+
+  draw: {
+    prompt(a, p) {
+      if (!mine()) {
+        a.innerHTML = `<p class="hint">Le sujet</p><div class="punchq">${esc(p.word)}</div><div class="big">Les artistes dessinent…</div><p class="hint">Les dessins restent anonymes jusqu'au vote · <span class="timer" id="dtm">${p.sec} s</span></p>`;
+        countdown('dtm', p.sec, () => {});
+        return;
+      }
+      let col = 0, sz = 1, cur = null, count = 0;
+      const strokes = [];
+      a.innerHTML = `<p class="hint">Dessine : <b class="hot">${esc(p.word)}</b></p>
+        <canvas class="canvas" id="cv" aria-label="Zone de dessin"></canvas>
+        <div class="tools">${PALETTE.map((c, k) => `<button class="swatch" data-col="${k}" style="--s:${c}" aria-label="Couleur ${k + 1}${k === 7 ? ' (gomme)' : ''}" aria-pressed="${k === col}"></button>`).join('')}
+          <span class="sep"></span>${SIZES.map((v, k) => `<button class="size" data-sz="${k}" aria-pressed="${k === sz}" aria-label="Taille ${k + 1}"><i style="width:${6 + k * 6}px;height:${6 + k * 6}px"></i></button>`).join('')}
+          <span class="sep"></span><button class="ghost tsm" id="dun">Annuler</button><button class="ghost tsm" id="dcl">Effacer</button></div>
+        <div class="row" style="justify-content:center"><span class="timer" id="dtm">${p.sec} s</span><button class="go sm" id="dfin" style="width:auto;margin:0;padding:10px 22px">J'ai fini</button></div>`;
+      const cv = $('#cv'); sizeCanvas(cv); paint(cv, strokes, false);
+      const ctx = cv.getContext('2d');
+      const pos = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1000), Math.round((e.clientY - r.top) / r.height * 1000)].map(v => Math.min(1000, Math.max(0, v))); };
+      const seg = (x1, y1, x2, y2) => { const k = cv.width / 1000; ctx.strokeStyle = PALETTE[col]; ctx.lineWidth = SIZES[sz] * k; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x1 * k, y1 * k); ctx.lineTo(x2 * k + (x1 === x2 && y1 === y2 ? 0.1 : 0), y2 * k); ctx.stroke(); };
+      cv.onpointerdown = e => {
+        if (D.sent || strokes.length >= 400) return;
+        e.preventDefault(); cv.setPointerCapture(e.pointerId);
+        const [x, y] = pos(e); cur = { c: col, s: sz, p: [x, y] }; strokes.push(cur); count++; seg(x, y, x, y);
+      };
+      cv.onpointermove = e => {
+        if (!cur || count > 13500) return;
+        const [x, y] = pos(e), n = cur.p.length, lx = cur.p[n - 2], ly = cur.p[n - 1];
+        if (Math.hypot(x - lx, y - ly) < 4) return;
+        cur.p.push(x, y); count++; seg(lx, ly, x, y);
+      };
+      cv.onpointerup = cv.onpointercancel = () => { cur = null; };
+      a.querySelectorAll('[data-col]').forEach(b => { b.onclick = () => { col = +b.dataset.col; a.querySelectorAll('[data-col]').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
+      a.querySelectorAll('[data-sz]').forEach(b => { b.onclick = () => { sz = +b.dataset.sz; a.querySelectorAll('[data-sz]').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
+      $('#dun').onclick = () => { strokes.pop(); paint(cv, strokes, false); };
+      $('#dcl').onclick = () => { strokes.length = 0; paint(cv, strokes, false); };
+      const send = () => {
+        if (D.sent) return; cur = null; dsend({ strokes });
+        a.querySelectorAll('.tools button, #dfin').forEach(b => { b.disabled = true; });
+        cv.onpointerdown = null; $('#dfin').textContent = 'Dessin envoyé';
+      };
+      $('#dfin').onclick = send;
+      countdown('dtm', p.sec, send);
+    },
+    round(a, info) {
+      a.innerHTML = `<p class="hint">Les artistes se révèlent</p>${entriesView(info, true)}`;
+      requestAnimationFrame(() => a.querySelectorAll('canvas[data-a]').forEach(cv => { sizeCanvas(cv); paint(cv, (info.entries[+cv.dataset.a] || { strokes: [] }).strokes); }));
+      return info.votes.map(v => plural(v, 'vote'));
+    },
+  },
+  punch: {
+    prompt(a, p) {
+      const q = esc(p.text).replace('___', '<span class="blank">______</span>');
+      if (!mine()) {
+        a.innerHTML = `<div class="punchq">${q}</div><div class="big">Les deux cherchent la meilleure chute…</div><p class="hint">Réponses anonymes jusqu'au vote · <span class="timer" id="ptm">${p.sec} s</span></p>`;
+        countdown('ptm', p.sec, () => {});
+        return;
+      }
+      a.innerHTML = `<p class="hint">Complète la phrase, fais rire le public</p><div class="punchq">${q}</div>
+        <textarea id="pin" class="punchin" maxlength="90" rows="2" placeholder="Ta réponse la plus drôle…" aria-label="Ta punchline"></textarea>
+        <div class="row" style="justify-content:center"><span class="timer" id="ptm">${p.sec} s</span><span class="hint" id="pc">0 / 90</span><button class="go sm" id="pok" style="width:auto;margin:0;padding:10px 22px">Envoyer</button></div>`;
+      const i = $('#pin');
+      const send = () => { if (D.sent) return; dsend({ t: i.value }); i.disabled = true; $('#pok').disabled = true; $('#pok').textContent = 'Envoyé'; };
+      i.focus();
+      i.addEventListener('input', () => { $('#pc').textContent = `${i.value.length} / 90`; });
+      i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (i.value.trim()) send(); } });
+      $('#pok').onclick = () => { if (i.value.trim()) send(); };
+      countdown('ptm', p.sec, send);
+    },
+    round(a, info) {
+      a.innerHTML = `<p class="hint">Les auteurs se révèlent</p>${entriesView(info, false)}`;
+      return info.votes.map(v => plural(v, 'vote'));
+    },
+  },
+
   aim: {
     prompt(a, p) {
       if (!mine()) { a.innerHTML = '<div class="big">Visée en cours…</div><p class="hint">8 cibles à toucher le plus vite possible</p>'; return; }
@@ -1049,7 +1451,7 @@ function renderFinal() {
 
 // ---------- atelier ----------
 const NOTES = 'gambleparty-avis';
-const NEW = ['aim', 'mole', 'type', 'dice', 'rps', 'penalty', 'nummem', 'chimp', 'anagram', 'stack', 'glance', 'center'];
+const NEW = ['draw', 'punch', 'emoji', 'quickdraw', 'arrows', 'spot', 'blotto', 'poker', 'sequence', 'flags', 'estimate', 'cascade', 'circle', 'wire', 'rhythm'];
 const VERDICTS = [['keep', 'À garder'], ['fix', 'À améliorer'], ['drop', 'À enlever']];
 function openAtelier() { stopDuel(); ui.view = 'atelier'; renderAtelier(); window.scrollTo(0, 0); }
 function closeAtelier() { stopDuel(); ui.view = null; if (S && ME) { lastKey = ''; render(); } else renderHome(); }
