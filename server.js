@@ -8,10 +8,19 @@ const path = require('path');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 const { GAMES, CATS, catalog, decide, tally, rnd, pick, shuffle } = require('./shared/games');
+const images = require('./images');
 
 const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/shared', express.static(path.join(__dirname, 'shared')));
+app.use('/vendor/leaflet', express.static(path.join(__dirname, 'node_modules', 'leaflet', 'dist')));
+// Images pour l'atelier et l'essai des règles (entraînement contre le bot)
+app.get('/api/prep/:id', async (req, res) => {
+  const g = GAMES[req.params.id];
+  if (!g || g.kind !== 'image') return res.status(404).json({ err: 'Jeu inconnu' });
+  try { res.json({ rounds: await images.prepare(req.params.id, Math.min(12, +req.query.n || 8)) }); }
+  catch (e) { res.status(503).json({ err: 'Images indisponibles pour le moment' }); }
+});
 app.get('/health', (req, res) => res.send('ok'));
 const server = http.createServer(app);
 const io = new Server(server);
@@ -82,6 +91,7 @@ function pub(room) {
       gameId: room.phase === 'bets' ? null : c.gameId, // secret pendant les paris
       bets: c.bets, pools: pools(c), odds: [odds(c, 0), odds(c, 1)], ready: c.ready || [],
       pick: room.phase === 'teampick' ? c.pick.map(x => x != null) : c.pick, // choix des équipes cachés
+      preload: c.prepData && ['reveal', 'teampick'].includes(room.phase) ? c.prepData.slice(0, 3).map(x => x.pub.img) : null,
       w: c.w ?? null, effects: c.effects || null, score: c.duel ? c.duel.score : null, coin: !!c.coin,
     },
     final: room.final,
@@ -109,14 +119,21 @@ function startGame(room) {
   nextRound(room);
 }
 // Les jeux « vote » (créatifs) ont besoin d'au moins un spectateur pour voter
-function drawGame(room, needVoters) {
-  const pool = () => shuffle(Object.keys(GAMES).filter(id => room.settings.cats.includes(GAMES[id].cat) && (!needVoters || GAMES[id].kind !== 'vote')));
+function drawGame(room, needVoters, noImage) {
+  const okId = id => (!needVoters || GAMES[id].kind !== 'vote') && (!noImage || GAMES[id].kind !== 'image');
+  const pool = () => shuffle(Object.keys(GAMES).filter(id => room.settings.cats.includes(GAMES[id].cat) && okId(id)));
   if (!room.deck.length) room.deck = pool();
   let k = room.deck.length - 1;
-  while (k >= 0 && needVoters && GAMES[room.deck[k]].kind === 'vote') k--;
+  while (k >= 0 && !okId(room.deck[k])) k--;
   if (k < 0) { room.deck = pool(); k = room.deck.length - 1; }
-  if (k < 0) return pick(Object.keys(GAMES).filter(id => GAMES[id].kind !== 'vote'));
+  if (k < 0) return pick(Object.keys(GAMES).filter(id => !GAMES[id].kind));
   return room.deck.splice(k, 1)[0];
+}
+// Jeux d'images : on lance le téléchargement dès le tirage du jeu
+function prepImages(room) {
+  const c = room.cur, g = GAMES[c.gameId];
+  if (g.kind !== 'image') return;
+  c.prep = images.prepare(c.gameId, g.maxRounds + 4).then(d => { c.prepData = d; return d; }).catch(e => { console.log('Images indisponibles :', e.message); return null; });
 }
 function pickPair(room) {
   const ps = shuffle(active(room)).sort((x, y) => x.played - y.played);
@@ -135,18 +152,30 @@ function nextRound(room) {
   if (m === 'team') {
     const gameId = drawGame(room, active(room).length < 3);
     room.cur = { gameId, a: null, b: null, pick: [null, null], bets: [], ready: [] };
+    prepImages(room);
     return showRules(room);
   }
   const [a, b] = pickPair(room);
   const gameId = drawGame(room, active(room).length < 3);
   room.cur = { gameId, a: a.id, b: b.id, bets: [], pick: [null, null], ready: [] };
+  prepImages(room);
   if (!spectators(room).length) return showRules(room);
   phase(room, 'bets', T.bets, showRules);
 }
 
 // Règles du mini-jeu : on attend que chaque joueur connecté clique « Prêt »
 // (ou que l'hôte force le départ). Pendant ce temps, chacun peut s'entraîner.
-function showRules(room) { phase(room, 'reveal', T.ready, afterRules); }
+async function showRules(room) {
+  const c = room.cur;
+  if (c.prep && !c.prepData) {
+    clearTimers(room);
+    await Promise.race([c.prep, new Promise(r => setTimeout(r, 9000))]);
+    if (room.cur !== c) return;
+    // Images introuvables : on remplace par un autre jeu plutôt que de bloquer la partie
+    if (!c.prepData) { c.gameId = drawGame(room, active(room).length < 3, true); c.prep = null; }
+  }
+  phase(room, 'reveal', T.ready, afterRules);
+}
 function afterRules(room) {
   if (room.phase !== 'reveal') return;
   if (room.settings.mode === 'team') phase(room, 'teampick', T.teampick, endTeamPick);
@@ -179,7 +208,7 @@ function startDuel(room) {
 function nextDuelRound(room) {
   const c = room.cur, d = c.duel, g = GAMES[c.gameId];
   d.r++; d.subs = [null, null];
-  const { pub: p, priv } = g.prompt(d.r);
+  const { pub: p, priv } = g.prompt(d.r, c.prepData);
   Object.assign(d, { prompt: p, priv, state: 'round' });
   io.to(room.code).emit('duel:prompt', { r: d.r, prompt: p, score: d.score });
   // Information secrète : chaque duelliste ne reçoit que la sienne (carte, titre à mimer…)
@@ -452,6 +481,21 @@ io.on('connection', socket => {
     }
     io.to(room.code).emit('duel:voted', { r: d.r, n: Object.keys(d.ballots).length });
     if (d.voters.every(id => d.ballots[id] != null || !byId(room, id)?.connected)) endVote(room);
+  });
+
+  // Jeux à réponse tapée : autant d'essais que voulu, le premier qui trouve gagne la manche
+  socket.on('duel:try', data => {
+    if (!room || room.phase !== 'duel') return;
+    const c = room.cur, d = c.duel, g = GAMES[c.gameId];
+    if (!d || d.state !== 'round' || !g.attempts) return;
+    const i = [c.a, c.b].indexOf(me.id);
+    if (i < 0 || d.subs[i]) return;
+    const now = Date.now();
+    if (now - (d.lastTry && d.lastTry[i] || 0) < 350) return;
+    (d.lastTry = d.lastTry || [0, 0])[i] = now;
+    const w = String((data && data.w) || '').slice(0, 40);
+    if (g.check(d.priv, w)) { d.subs[i] = { win: true }; io.to(room.code).emit('duel:subbed', { i, r: d.r }); endDuelRound(room); }
+    else io.to(room.code).emit('duel:wrong', { i, r: d.r, w });
   });
 
   socket.on('duel:tap', () => {

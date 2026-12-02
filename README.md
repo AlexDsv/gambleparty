@@ -2,7 +2,7 @@
 
 Des duels éclair entre potes, chacun chez soi. Un joueur crée un salon et envoie le lien. À chaque manche, deux joueurs s'affrontent dans un mini-jeu pendant que les autres misent leurs jetons sur le vainqueur.
 
-## Les 39 mini-jeux
+## Les 43 mini-jeux
 
 | Famille | Jeux |
 |---|---|
@@ -11,8 +11,17 @@ Des duels éclair entre potes, chacun chez soi. Un joueur crée un salon et envo
 | Cerveau | Calcul éclair, L'intrus, Couleur piège, Bug de mémoire, Mémoire des chiffres, Ordre des nombres, Anagramme, Suite logique, Drapeaux, Estimations, Calcul en cascade |
 | Adresse | Le Chrono, Avion en papier, Tir à la cible, La Tour, Coup d'œil, Pile au centre, Cercle parfait, Fil électrique, Le Métronome |
 | Créatif | Duel de dessin, Punchline, Mime en emojis |
+| Images | Où est-ce ?, Zoom extrême, Image floue, Pixels |
 
 Les jeux créatifs se départagent au vote des spectateurs, sur des créations anonymes : vote pour la meilleure (dessin, punchline) ou devinette du titre mimé (Mime en emojis). Ils ne sont tirés que s'il y a au moins un spectateur.
+
+### Jeux d'images
+
+- **Où est-ce ?** utilise de vraies photos géolocalisées de Wikimedia Commons (licences libres), prises au hasard autour d'environ 85 lieux du monde. La réponse est la position de la photo elle-même. La carte est servie par Leaflet avec le fond sombre de CARTO.
+- **Zoom extrême, Image floue et Pixels** utilisent l'image principale d'articles Wikipédia (animaux, nourriture, monuments, objets ; liste `ITEMS` dans `images.js`). Les réponses tapées tolèrent les fautes de frappe.
+- Le serveur télécharge les images dès que le jeu est tiré. S'il n'y arrive pas, il remplace le duel par un autre jeu au lieu de bloquer la partie.
+- Le crédit de chaque image (auteur et licence, ou article Wikipédia) s'affiche à la révélation.
+- Pour tester sans Internet : `GP_IMAGE_MOCK=1 npm start` génère des images factices.
 
 ## Modes
 
@@ -48,8 +57,9 @@ Sur l'offre gratuite, le serveur s'endort après 15 minutes sans visite : la pre
 
 | Fichier | Rôle |
 |---|---|
+| `images.js` | Récupération des images (Wikimedia Commons, Wikipédia), cache, images factices de test |
 | `server.js` | Salons, déroulé des manches, paris, équipes, attente des joueurs prêts, reconnexion |
-| `shared/games.js` | Les 39 mini-jeux : consignes, arbitrage, points, et le bot d'entraînement. Utilisé à la fois par le serveur et par le navigateur |
+| `shared/games.js` | Les 43 mini-jeux : consignes, arbitrage, points, et le bot d'entraînement. Utilisé à la fois par le serveur et par le navigateur |
 | `public/index.html` | Page unique |
 | `public/app.js` | Écrans, scènes animées des mini-jeux, atelier, moteur local contre le bot |
 | `public/style.css` | Le style (thème sombre violet) |
