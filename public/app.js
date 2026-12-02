@@ -98,7 +98,7 @@ function leave(v, b) {
 }
 
 // ---------- accueil ----------
-const chips = () => `<div class="chiprow" aria-hidden="true">${['#e5493a', '#4a7cf0', '#e8b84a', '#2fb36b'].map(c => `<i style="--c:${c}"></i>`).join('')}</div>`;
+const chips = () => `<div class="chiprow" aria-hidden="true">${['#8b5cf6', '#ff4fa3', '#ffc94d', '#3ff0c3'].map(c => `<i style="--c:${c}"></i>`).join('')}</div>`;
 function renderHome() {
   stopDuel();
   const code = location.hash.slice(1).toUpperCase().slice(0, 4);
@@ -135,7 +135,7 @@ function enter(ev, data) {
 // ---------- éléments communs ----------
 function bar() {
   const sc = S.settings.mode === 'team'
-    ? `<span class="chip"><i style="--c:var(--red)"></i>Équipe A <b>${S.teamScore[0]}</b></span><span class="chip"><i style="--c:var(--blue)"></i>Équipe B <b>${S.teamScore[1]}</b></span>`
+    ? `<span class="chip"><i style="--c:var(--pink)"></i>Équipe A <b>${S.teamScore[0]}</b></span><span class="chip"><i style="--c:var(--mint)"></i>Équipe B <b>${S.teamScore[1]}</b></span>`
     : S.players.map(p => `<span class="chip ${p.id === ME.id ? 'me' : ''} ${p.connected ? '' : 'off'}"><i style="--c:${p.color}"></i>${esc(p.name)} <b>${p.coins}</b></span>`).join('');
   return `<div class="bar"><span class="rd">${S.round}/${S.total}</span><div class="chips">${sc}</div><button class="link" data-act="leave">Quitter</button></div>`;
 }
@@ -266,7 +266,7 @@ function startTrial(gid) {
   if (!box) return;
   $('#trialbtn').textContent = 'Arrêter l\'essai';
   mountDuel(box, {
-    gid, i: 0, local: true, A: { name: 'Toi', color: me ? me.color : '#e5493a' }, B: { name: 'Bot', color: '#6f8579' },
+    gid, i: 0, local: true, A: { name: 'Toi', color: me ? me.color : '#ff4fa3' }, B: { name: 'Bot', color: '#7d72a8' },
     note: 'Entraînement : ça ne compte pas',
     onEnd: w => endOverlay(w === 0 ? 'Essai gagné !' : 'Le bot gagne l\'essai', 'Rejouer l\'essai', () => startTrial(gid)),
   });
@@ -346,7 +346,7 @@ function localEngine(gid, onEnd) {
     ({ pub, priv } = G.prompt(r));
     st = 'round';
     onPrompt({ r, prompt: pub, score });
-    if (G.events) G.events(pub, priv).forEach(ev => T(() => onEvent({ type: ev.type, r }), ev.at, rt));
+    if (G.events) G.events(pub, priv).forEach(ev => T(() => onEvent({ type: ev.type, r, data: ev.data }), ev.at, rt));
     const b = G.bot(pub, priv);
     T(() => { if (st !== 'round' || subs[1]) return; subs[1] = b.data; onSubbed({ i: 1, r }); check(); }, b.delay, rt);
     T(end, G.timeout(pub, priv), rt);
@@ -427,32 +427,76 @@ addEventListener('keydown', e => {
 });
 
 // ---------- mini-jeux : scènes et saisie ----------
+// Saisie tapée (Dactylo, Anagramme) : part toute seule quand le mot est juste
+function typed(a, head, hint) {
+  a.innerHTML = `<p class="hint">${hint}</p>${head}${mine() ? '<input class="typebox" id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse"><p class="hint">Entrée pour valider</p>' : '<p class="hint">Les duellistes tapent…</p>'}`;
+  if (!mine()) return;
+  const i = $('#tin'), ans = D.g.id === 'type' ? LIB.norm(a.querySelector('.q').textContent) : null;
+  const send = () => { if (D.sent || !i.value.trim()) return; dsend({ w: i.value, ms: now() - D.t0 }); i.disabled = true; };
+  i.focus();
+  i.addEventListener('input', () => { if (ans && LIB.norm(i.value) === ans) send(); });
+  i.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+}
+const typedLines = info => [0, 1].map(k => (info.ok[k] ? `juste en ${f2(info.ms[k])}` : info.w[k] ? `« ${esc(info.w[k])} » (faux)` : 'pas de réponse'));
+
+// Dé : 0 = face vide
+function dieSvg(v) {
+  const P = { 1: [[50, 50]], 2: [[30, 30], [70, 70]], 3: [[28, 28], [50, 50], [72, 72]], 4: [[30, 30], [70, 30], [30, 70], [70, 70]], 5: [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]], 6: [[30, 26], [70, 26], [30, 50], [70, 50], [30, 74], [70, 74]] }[v] || [];
+  return `<svg viewBox="0 0 100 100" width="110" style="max-width:100%"><rect x="6" y="6" width="88" height="88" rx="20" fill="${v === 1 ? '#ff5a6e' : '#f1ecff'}" style="filter:drop-shadow(0 0 14px ${v === 1 ? '#ff5a6e' : '#8b5cf6'})"/>${P.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8" fill="${v === 1 ? '#fff' : '#1b1236'}"/>`).join('')}</svg>`;
+}
+const RPS_SVG = [
+  '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 44 L14 22 L28 10 L46 14 L58 30 L54 50 L34 56 L16 54 Z" fill="#9a8fc4"/><path d="M14 22 L28 10 L46 14 L36 26 Z" fill="#c9bff0"/><path d="M36 26 L58 30 L54 50 L40 40 Z" fill="#6f639e"/><path d="M8 44 L36 26 M36 26 L34 56" stroke="#4d4380" stroke-width="2" fill="none"/></svg>',
+  '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 6h28l10 10v42H14z" fill="#f1ecff"/><path d="M42 6v10h10z" fill="#c9bff0"/><path d="M21 27h24M21 35h24M21 43h16" stroke="#8b80b8" stroke-width="3" stroke-linecap="round"/></svg>',
+  '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="18" cy="47" r="9" fill="none" stroke="#ff4fa3" stroke-width="5"/><circle cx="46" cy="47" r="9" fill="none" stroke="#ff4fa3" stroke-width="5"/><path d="M24 40L47 8M40 40L17 8" stroke="#e8e2ff" stroke-width="5" stroke-linecap="round"/></svg>',
+];
+const ZONES = ['Gauche', 'Centre', 'Droite'];
+function goalSvg() {
+  const net = [];
+  for (let x = 50; x < 350; x += 20) net.push(`<line x1="${x}" y1="34" x2="${x}" y2="178" stroke="#ffffff14"/>`);
+  for (let y = 44; y < 180; y += 18) net.push(`<line x1="44" y1="${y}" x2="356" y2="${y}" stroke="#ffffff14"/>`);
+  return `<svg class="scene" viewBox="0 0 400 240" style="max-width:520px" role="img" aria-label="Cage de but">
+    <rect x="0" y="180" width="400" height="60" rx="10" fill="#0f3b2e"/>${net.join('')}
+    <line x1="146" y1="34" x2="146" y2="180" stroke="#ffffff22" stroke-dasharray="5 6"/><line x1="254" y1="34" x2="254" y2="180" stroke="#ffffff22" stroke-dasharray="5 6"/>
+    <path d="M40 180 V30 H360 V180" fill="none" stroke="#f1ecff" stroke-width="7" stroke-linejoin="round"/>
+    <g id="gkeep" style="transition:transform .45s cubic-bezier(.2,.8,.3,1)"><rect x="178" y="112" width="44" height="58" rx="14" fill="#8b5cf6"/><circle cx="200" cy="100" r="14" fill="#f1ecff"/><rect x="150" y="118" width="100" height="10" rx="5" fill="#8b5cf6"/></g>
+    <g id="gball" style="transition:transform .45s cubic-bezier(.2,.8,.3,1)"><circle cx="200" cy="215" r="11" fill="#fff"/><circle cx="200" cy="215" r="4" fill="#1b1236"/></g></svg>`;
+}
+// Tour : blocs empilés vus de face, avec le bloc mobile (ou qui tombe)
+function towerSvg(blocks, moving, k, color) {
+  const H = 22, base = 330, top = Math.max(0, (blocks.length + 1) - 12) * (H + 2);
+  const rect = (b, i, extra = '') => `<rect x="${20 + b.x * 260}" y="${base - i * (H + 2) + top}" width="${Math.max(1, b.w * 260)}" height="${H}" rx="5" fill="${color || `hsl(${255 + i * 9} 85% ${60 + (i % 2) * 6}%)`}" ${extra}/>`;
+  return `<svg class="scene" viewBox="0 0 300 370" style="max-width:300px" role="img" aria-label="Tour de blocs">
+    <rect x="10" y="${base + H + top}" width="280" height="14" rx="4" fill="#342a5e"/>
+    ${blocks.map((b, i) => rect(b, i)).join('')}
+    ${moving ? rect(moving, k, moving.fall ? 'opacity=".35" transform="translate(0 30) rotate(8 150 200)"' : 'style="filter:drop-shadow(0 0 10px #ff4fa3)"') : ''}</svg>`;
+}
+
 const reactLine = v => (v === 'foul' ? 'faux départ' : v == null ? 'pas de réponse' : `${v} ms`);
-const SUITS = [['♠', '#1b1a17'], ['♥', '#c3302a'], ['♦', '#d9822b'], ['♣', '#1f7a46']];
+const SUITS = [['●', '#ff4fa3'], ['▲', '#3ff0c3'], ['■', '#ffc94d'], ['◆', '#5b8cff']];
 
 // Feu tricolore
 const lightSvg = on => `<svg class="scene" viewBox="0 0 360 140" style="max-width:380px" role="img" aria-label="Feu ${on === 'g' ? 'vert' : 'rouge'}">
-  <rect x="14" y="18" width="332" height="104" rx="52" fill="#050f0b" stroke="#e8b84a" stroke-width="3"/>
-  ${[['#e5493a', 92, 'r'], ['#f0a020', 180, 'o'], ['#3ccf7a', 268, 'g']].map(([c, x, k]) => `<circle cx="${x}" cy="70" r="36" fill="${c}" opacity="${on === k ? 1 : 0.13}" style="${on === k ? `filter:drop-shadow(0 0 18px ${c})` : ''}"/>`).join('')}</svg>`;
+  <rect x="14" y="18" width="332" height="104" rx="52" fill="#0a0618" stroke="#8b5cf6" stroke-width="3"/>
+  ${[['#ff5a6e', 92, 'r'], ['#ffc94d', 180, 'o'], ['#3ff0c3', 268, 'g']].map(([c, x, k]) => `<circle cx="${x}" cy="70" r="36" fill="${c}" opacity="${on === k ? 1 : 0.13}" style="${on === k ? `filter:drop-shadow(0 0 18px ${c})` : ''}"/>`).join('')}</svg>`;
 
 // Jeton doré (Le Chapardeur)
-const tokenSvg = `<svg viewBox="0 0 120 120" width="92" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="#e8b84a"/><circle cx="60" cy="60" r="50" fill="none" stroke="#fff6" stroke-width="10" stroke-dasharray="14 12"/><circle cx="60" cy="60" r="32" fill="#c99526"/><text x="60" y="72" text-anchor="middle" font-family="Limelight,serif" font-size="32" fill="#2a1d04">GP</text></svg>`;
+const tokenSvg = `<svg viewBox="0 0 120 120" width="92" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="#e8b84a"/><circle cx="60" cy="60" r="50" fill="none" stroke="#fff6" stroke-width="10" stroke-dasharray="14 12"/><circle cx="60" cy="60" r="32" fill="#c99526"/><text x="60" y="72" text-anchor="middle" font-family="Unbounded,sans-serif" font-size="32" fill="#2a1d04">GP</text></svg>`;
 
 // Corde : le groupe #rp glisse vers la gauche quand A tire
 function tugSvg(A, B) {
   const ini = n => esc(String(n).trim().charAt(0).toUpperCase() || '?');
   return `<svg class="scene" viewBox="0 0 640 210" role="img" aria-label="Tir à la corde">
-    <rect x="0" y="160" width="640" height="50" fill="#06130e"/>
-    <line x1="320" y1="40" x2="320" y2="170" stroke="#e8b84a" stroke-width="3" stroke-dasharray="6 6"/>
+    <rect x="0" y="160" width="640" height="50" rx="10" fill="#0a0618"/>
+    <line x1="320" y1="40" x2="320" y2="170" stroke="#3ff0c3" stroke-width="3" stroke-dasharray="6 6"/>
     <line x1="120" y1="60" x2="120" y2="170" stroke="${A.color}" stroke-width="5"/><text x="120" y="52" text-anchor="middle" fill="${A.color}" font-size="14" font-weight="700">${esc(A.name)}</text>
     <line x1="520" y1="60" x2="520" y2="170" stroke="${B.color}" stroke-width="5"/><text x="520" y="52" text-anchor="middle" fill="${B.color}" font-size="14" font-weight="700">${esc(B.name)}</text>
     <g id="rp" style="transition:transform .09s linear">
       <line x1="-200" y1="120" x2="840" y2="120" stroke="#b8894f" stroke-width="10" stroke-linecap="round"/>
       <line x1="-200" y1="120" x2="840" y2="120" stroke="#7a5a2f" stroke-width="10" stroke-dasharray="4 10"/>
-      <rect x="310" y="100" width="20" height="40" rx="4" fill="#e5493a" stroke="#fff" stroke-width="2"/>
+      <rect x="310" y="100" width="20" height="40" rx="6" fill="#ff4fa3" stroke="#fff" stroke-width="2" style="filter:drop-shadow(0 0 8px #ff4fa3)"/>
     </g>
-    <g transform="translate(34 120)"><circle r="28" fill="${A.color}" stroke="#fff" stroke-width="3"/><text y="10" text-anchor="middle" font-family="Limelight,serif" font-size="26" fill="#fff">${ini(A.name)}</text></g>
-    <g transform="translate(606 120)"><circle r="28" fill="${B.color}" stroke="#fff" stroke-width="3"/><text y="10" text-anchor="middle" font-family="Limelight,serif" font-size="26" fill="#fff">${ini(B.name)}</text></g>
+    <g transform="translate(34 120)"><circle r="28" fill="${A.color}" stroke="#fff" stroke-width="3"/><text y="10" text-anchor="middle" font-family="Unbounded,sans-serif" font-size="26" fill="#fff">${ini(A.name)}</text></g>
+    <g transform="translate(606 120)"><circle r="28" fill="${B.color}" stroke="#fff" stroke-width="3"/><text y="10" text-anchor="middle" font-family="Unbounded,sans-serif" font-size="26" fill="#fff">${ini(B.name)}</text></g>
     </svg>`;
 }
 
@@ -464,40 +508,40 @@ const bombSvg = `<svg class="scene" viewBox="0 0 420 250" id="bomb" role="img" a
   <circle id="sk" r="7" fill="#ffd36b" style="filter:drop-shadow(0 0 8px #ff9a2e)"/></svg>`;
 const boomSvg = () => {
   const pts = []; for (let k = 0; k < 24; k++) { const r = k % 2 ? 60 : 120, a = k / 24 * Math.PI * 2; pts.push(`${210 + Math.cos(a) * r},${125 + Math.sin(a) * r * 0.85}`); }
-  return `<svg class="scene pop" viewBox="0 0 420 250" aria-hidden="true"><polygon points="${pts.join(' ')}" fill="#ffd36b" stroke="#e5493a" stroke-width="8"/><text x="210" y="142" text-anchor="middle" font-family="Limelight,serif" font-size="56" fill="#5a1208">BOUM</text></svg>`;
+  return `<svg class="scene pop" viewBox="0 0 420 250" aria-hidden="true"><polygon points="${pts.join(' ')}" fill="#ffd36b" stroke="#e5493a" stroke-width="8"/><text x="210" y="142" text-anchor="middle" font-family="Unbounded,sans-serif" font-size="56" fill="#5a1208">BOUM</text></svg>`;
 };
 
 // Chronomètre : un tour de cadran = 10 secondes, repère doré = la cible
 function dialSvg(T, hands) {
   const ticks = [];
-  for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2, big = k % 2 === 0, r1 = big ? 78 : 86; ticks.push(`<line x1="${Math.sin(a) * r1}" y1="${-Math.cos(a) * r1}" x2="${Math.sin(a) * 94}" y2="${-Math.cos(a) * 94}" stroke="#1b1a17" stroke-width="${big ? 4 : 2}"/>`); if (big) ticks.push(`<text x="${Math.sin(a) * 64}" y="${-Math.cos(a) * 64 + 6}" text-anchor="middle" font-size="16" font-weight="700" fill="#1b1a17">${k / 2}</text>`); }
+  for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2, big = k % 2 === 0, r1 = big ? 78 : 86; ticks.push(`<line x1="${Math.sin(a) * r1}" y1="${-Math.cos(a) * r1}" x2="${Math.sin(a) * 94}" y2="${-Math.cos(a) * 94}" stroke="#e8e2ff" stroke-width="${big ? 4 : 2}"/>`); if (big) ticks.push(`<text x="${Math.sin(a) * 64}" y="${-Math.cos(a) * 64 + 6}" text-anchor="middle" font-size="16" font-weight="700" fill="#b3a8d8">${k / 2}</text>`); }
   const ta = T / 10 * 360;
   return `<svg class="scene" viewBox="-110 -125 220 235" style="max-width:280px" role="img" aria-label="Chronomètre">
-    <rect x="-14" y="-124" width="28" height="18" rx="4" fill="#c99526"/>
-    <circle r="104" fill="#f4ecd8" stroke="#c99526" stroke-width="8"/>${ticks.join('')}
-    <path d="M0 0 L ${Math.sin((ta - 4) * Math.PI / 180) * 100} ${-Math.cos((ta - 4) * Math.PI / 180) * 100} A 100 100 0 0 1 ${Math.sin((ta + 4) * Math.PI / 180) * 100} ${-Math.cos((ta + 4) * Math.PI / 180) * 100} Z" fill="#e8b84a" opacity=".85"/>
+    <rect x="-14" y="-124" width="28" height="18" rx="4" fill="#8b5cf6"/>
+    <circle r="104" fill="#120a2a" stroke="#8b5cf6" stroke-width="8" style="filter:drop-shadow(0 0 14px #8b5cf6)"/>${ticks.join('')}
+    <path d="M0 0 L ${Math.sin((ta - 4) * Math.PI / 180) * 100} ${-Math.cos((ta - 4) * Math.PI / 180) * 100} A 100 100 0 0 1 ${Math.sin((ta + 4) * Math.PI / 180) * 100} ${-Math.cos((ta + 4) * Math.PI / 180) * 100} Z" fill="#3ff0c3" opacity=".8"/>
     ${hands.map((h, k) => `<line id="hd${k}" x1="0" y1="12" x2="0" y2="-86" stroke="${h.color}" stroke-width="5" stroke-linecap="round" transform="rotate(${h.deg || 0})" opacity="${h.hide ? 0 : 1}"/>`).join('')}
-    <text id="qm" y="38" text-anchor="middle" font-family="Limelight,serif" font-size="40" fill="#c3302a" opacity="0">?</text>
-    <circle r="7" fill="#1b1a17"/></svg>`;
+    <text id="qm" y="38" text-anchor="middle" font-family="Unbounded,sans-serif" font-size="40" fill="#ff4fa3" opacity="0">?</text>
+    <circle r="7" fill="#fff"/></svg>`;
 }
 
 // Avion : scène de lancer avec règle graduée, flèche d'angle et trajectoire
 const PX0 = 50, PG = 250, PS = 9; // départ, sol, pixels par mètre
 function planeSvg() {
   const ticks = [];
-  for (let m = 10; m <= 60; m += 10) ticks.push(`<line x1="${PX0 + m * PS}" y1="${PG}" x2="${PX0 + m * PS}" y2="${PG + 10}" stroke="#a9bcae" stroke-width="2"/><text x="${PX0 + m * PS}" y="${PG + 26}" text-anchor="middle" font-size="13" fill="#a9bcae">${m} m</text>`);
+  for (let m = 10; m <= 60; m += 10) ticks.push(`<line x1="${PX0 + m * PS}" y1="${PG}" x2="${PX0 + m * PS}" y2="${PG + 10}" stroke="#b3a8d8" stroke-width="2"/><text x="${PX0 + m * PS}" y="${PG + 26}" text-anchor="middle" font-size="13" fill="#b3a8d8">${m} m</text>`);
   const arc = (a1, a2, r) => `M${PX0} ${PG} L${PX0 + Math.cos(a1 * Math.PI / 180) * r} ${PG - Math.sin(a1 * Math.PI / 180) * r} A${r} ${r} 0 0 0 ${PX0 + Math.cos(a2 * Math.PI / 180) * r} ${PG - Math.sin(a2 * Math.PI / 180) * r} Z`;
   return `<svg class="scene" viewBox="0 0 640 290" id="psc" role="img" aria-label="Piste de lancer">
-    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2a33"/><stop offset="1" stop-color="#123a2e"/></linearGradient></defs>
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1466"/><stop offset="1" stop-color="#140c33"/></linearGradient></defs>
     <rect width="640" height="${PG}" fill="url(#sky)" rx="12"/>
-    <circle cx="560" cy="50" r="18" fill="#f4ecd8" opacity=".8"/>
-    <rect y="${PG}" width="640" height="40" fill="#06130e"/>${ticks.join('')}
-    <path d="${arc(0, 90, 80)}" fill="#ffffff0d"/><path d="${arc(40, 50, 80)}" fill="#e8b84a44"/>
-    <text x="${PX0 + 86}" y="${PG - 72}" font-size="12" fill="#e8b84a">45°</text>
-    <g id="arw" transform="translate(${PX0} ${PG}) rotate(0)"><line x1="0" y1="0" x2="78" y2="0" stroke="#e8b84a" stroke-width="5" stroke-linecap="round"/><path d="M78 -8 L92 0 L78 8 Z" fill="#e8b84a"/></g>
-    <rect x="${PX0 - 18}" y="${PG - 8}" width="36" height="8" rx="2" fill="#c99526"/>
+    <circle cx="560" cy="50" r="18" fill="#f1ecff" opacity=".85" style="filter:drop-shadow(0 0 12px #c6b2ff)"/>
+    <rect y="${PG}" width="640" height="40" fill="#0a0618"/>${ticks.join('')}
+    <path d="${arc(0, 90, 80)}" fill="#ffffff0d"/><path d="${arc(40, 50, 80)}" fill="#3ff0c344"/>
+    <text x="${PX0 + 86}" y="${PG - 72}" font-size="12" fill="#3ff0c3">45°</text>
+    <g id="arw" transform="translate(${PX0} ${PG}) rotate(0)"><line x1="0" y1="0" x2="78" y2="0" stroke="#ffc94d" stroke-width="5" stroke-linecap="round"/><path d="M78 -8 L92 0 L78 8 Z" fill="#ffc94d"/></g>
+    <rect x="${PX0 - 18}" y="${PG - 8}" width="36" height="8" rx="2" fill="#8b5cf6"/>
     <g id="trails"></g>
-    <path id="pl" d="M12 0 L-12 -8 L-6 0 L-12 8 Z" fill="#f4ecd8" stroke="#1b1a17" stroke-width="1.5" transform="translate(${PX0} ${PG - 10})"/></svg>`;
+    <path id="pl" d="M12 0 L-12 -8 L-6 0 L-12 8 Z" fill="#f1ecff" stroke="#120a2a" stroke-width="1.5" transform="translate(${PX0} ${PG - 10})"/></svg>`;
 }
 function trajPoints(pw, ang, D) {
   const a = ang * Math.PI / 180, h = D * Math.tan(a) / 4, sy = Math.min(PS, h > 0 ? 200 / h : PS), pts = [];
@@ -521,22 +565,25 @@ function flyPlane(pw, ang, color, done) {
 
 // Cible
 const targetSvg = `<svg class="scene" viewBox="-110 -110 220 220" style="max-width:340px" id="tg" role="img" aria-label="Cible">
-  ${[100, 80, 60, 40, 20].map((r, k) => `<circle r="${r}" fill="${k % 2 ? '#e5493a' : '#f4ecd8'}"/>`).join('')}<circle r="7" fill="#e8b84a"/>
-  <line x1="-104" y1="0" x2="104" y2="0" stroke="#1b1a1733"/><line x1="0" y1="-104" x2="0" y2="104" stroke="#1b1a1733"/>
+  ${[[100, '#1b1236'], [80, '#8b5cf6'], [60, '#1b1236'], [40, '#ff4fa3'], [20, '#1b1236']].map(([r, c]) => `<circle r="${r}" fill="${c}" stroke="#ffffff22"/>`).join('')}<circle r="7" fill="#ffc94d" style="filter:drop-shadow(0 0 6px #ffc94d)"/>
+  <line x1="-104" y1="0" x2="104" y2="0" stroke="#ffffff1f"/><line x1="0" y1="-104" x2="0" y2="104" stroke="#ffffff1f"/>
   <g id="shots"></g>
-  <g id="xh"><circle r="14" fill="none" stroke="#07170f" stroke-width="3"/><circle r="14" fill="none" stroke="#fff" stroke-width="1"/><line x1="-22" y1="0" x2="-6" y2="0" stroke="#07170f" stroke-width="3"/><line x1="6" y1="0" x2="22" y2="0" stroke="#07170f" stroke-width="3"/><line x1="0" y1="-22" x2="0" y2="-6" stroke="#07170f" stroke-width="3"/><line x1="0" y1="6" x2="0" y2="22" stroke="#07170f" stroke-width="3"/></g></svg>`;
+  <g id="xh"><circle r="14" fill="none" stroke="#ffffff" stroke-width="3"/><circle r="14" fill="none" stroke="#fff" stroke-width="1"/><line x1="-22" y1="0" x2="-6" y2="0" stroke="#ffffff" stroke-width="3"/><line x1="6" y1="0" x2="22" y2="0" stroke="#ffffff" stroke-width="3"/><line x1="0" y1="-22" x2="0" y2="-6" stroke="#ffffff" stroke-width="3"/><line x1="0" y1="6" x2="0" y2="22" stroke="#ffffff" stroke-width="3"/></g></svg>`;
 const shotMark = (q, color) => `<g transform="translate(${q[0] * 100} ${q[1] * 100})"><circle r="18" fill="none" stroke="${color}" stroke-width="3" opacity=".6" class="pop"/><circle r="8" fill="${color}" stroke="#fff" stroke-width="3"/></g>`;
 
 // Jetons du Bluff
 const stack = (n, color) => `<div class="stack">${Array.from({ length: n }, () => `<i style="--c:${color}"></i>`).join('') || '<span class="hint">main vide</span>'}</div>`;
 
-const quizHint = { math: 'Combien ça fait ?', odd: 'Trouve l\'intrus', stroop: 'De quelle couleur est l\'encre ?' };
+const quizHint = { math: 'Combien ça fait ?', odd: 'Trouve l\'intrus', stroop: 'De quelle couleur est l\'encre ?', glance: 'Combien de points ?' };
 const quizC = {
   prompt(a, p) {
     const id = D.g.id, n = p.opts.length;
-    const q = id === 'stroop' ? `<div class="q" style="color:${esc(p.q.color)};background:#1b1a17">${esc(p.q.word)}</div>` : id === 'odd' ? '' : `<div class="q">${esc(p.q)}</div>`;
-    a.innerHTML = `<p class="hint">${quizHint[id]}</p>${q}<div class="opts n${n}">${p.opts.map((o, k) => { const [s, c] = SUITS[(k + D.r) % 4]; return `<button class="opt ${id === 'odd' ? 'glyph' : id === 'stroop' ? 'word' : ''}" data-k="${k}" data-suit="${s}" style="--suit:${c}" ${mine() ? '' : 'disabled'}>${esc(o)}<span class="kb">${k + 1}</span></button>`; }).join('')}</div>`;
+    const q = id === 'stroop' ? `<div class="q" style="color:${esc(p.q.color)};background:#120a2a;border:1px solid #ffffff22">${esc(p.q.word)}</div>`
+      : id === 'glance' ? `<svg class="scene" id="dots" viewBox="0 0 100 60" style="max-width:440px;background:#ffffff08;border-radius:16px">${p.q.dots.map(([x, y]) => `<circle cx="${x * 100}" cy="${y * 60}" r="1.9" fill="#3ff0c3"/>`).join('')}</svg>`
+      : id === 'odd' ? '' : `<div class="q">${esc(p.q)}</div>`;
+    a.innerHTML = `<p class="hint">${quizHint[id]}</p>${q}<div class="opts n${n}">${p.opts.map((o, k) => `<button class="opt ${id === 'odd' ? 'glyph' : id === 'stroop' ? 'word' : ''}" data-k="${k}" ${mine() ? '' : 'disabled'}>${esc(o)}<span class="kb">${k + 1}</span></button>`).join('')}</div>`;
     D.opts = p.opts;
+    if (id === 'glance') later(() => { const d = $('#dots'); if (d) d.innerHTML = '<text x="50" y="38" text-anchor="middle" font-size="22" font-weight="800" fill="#ff4fa3">?</text>'; }, 1500);
     if (!mine()) return;
     const bs = [...a.querySelectorAll('.opt')];
     const choose = k => { if (D.sent || k < 0 || k >= n) return; dsend({ k, ms: now() - D.t0 }); bs[k].classList.add('mine'); bs.forEach(b => { b.disabled = true; }); };
@@ -658,6 +705,194 @@ const CG = {
     },
   },
   math: quizC, odd: quizC, stroop: quizC,
+  glance: quizC,
+  aim: {
+    prompt(a, p) {
+      if (!mine()) { a.innerHTML = '<div class="big">Visée en cours…</div><p class="hint">8 cibles à toucher le plus vite possible</p>'; return; }
+      a.innerHTML = '<p class="hint" id="ah">Cible 1 sur 8</p><div class="aimf" id="af"></div>';
+      const f = $('#af'); let i = 0, miss = 0;
+      const show = () => { f.innerHTML = `<button class="tgtbtn pop" style="left:${p.pts[i][0] * 100}%;top:${p.pts[i][1] * 100}%" aria-label="Cible"></button>`; };
+      f.onpointerdown = e => {
+        if (D.sent) return;
+        if (e.target.closest('.tgtbtn')) {
+          e.preventDefault(); beep(500 + i * 60, 0.04); i++;
+          if (i === p.pts.length) { const ms = now() - D.t0; dsend({ ms, miss }); f.innerHTML = ''; $('#ah').textContent = `${f2(ms)}${miss ? ` + ${miss} raté${miss > 1 ? 's' : ''}` : ''}`; return; }
+          $('#ah').textContent = `Cible ${i + 1} sur 8`; show();
+        } else { miss++; beep(150, 0.05, 'sawtooth'); }
+      };
+      show();
+    },
+    round(a, info) { return info.tot.map(t => (t == null ? 'pas fini' : `${f2(t)} pénalités comprises`)); },
+  },
+  mole: {
+    prompt(a, p) {
+      a.innerHTML = `<p class="hint" id="mh">${mine() ? 'Tape les taupes !' : 'Les taupes sortent…'}</p><div class="grid9">${[...Array(9)].map((_, c) => `<button class="hole" data-c="${c}" aria-label="Trou ${c + 1}"><span class="mole"></span></button>`).join('')}</div><div class="clockd" id="ms">0</div>`;
+      const holes = [...a.querySelectorAll('.hole')], up = new Map(), hits = new Set(); let miss = 0;
+      p.seq.forEach((m, i) => {
+        later(() => { up.set(m.c, i); holes[m.c].classList.add('up'); }, m.t);
+        later(() => { if (up.get(m.c) === i) { up.delete(m.c); holes[m.c].classList.remove('up', 'hit'); } }, m.t + p.stay);
+      });
+      later(() => { if (mine()) { dsend({ hits: [...hits], miss }); $('#mh').textContent = 'Terminé'; } }, 12600);
+      if (!mine()) { $('#ms').remove(); return; }
+      const sc = () => { $('#ms').textContent = fm(hits.size - miss / 2); };
+      holes.forEach(h => { h.onpointerdown = e => {
+        e.preventDefault(); if (D.sent) return;
+        const c = +h.dataset.c, i = up.get(c);
+        if (i != null && !hits.has(i)) { hits.add(i); h.classList.add('hit'); beep(700, 0.05); } else { miss++; beep(140, 0.05, 'sawtooth'); }
+        sc();
+      }; });
+    },
+    round(a, info) { return info.val.map(v => (v == null ? 'pas de score' : `${fm(v)} point${Math.abs(v) > 1 ? 's' : ''} sur ${info.n} taupes`)); },
+  },
+  type: {
+    prompt(a, p) { typed(a, `<div class="q">${esc(p.word)}</div>`, 'Tape ce mot'); },
+    round(a, info) { return typedLines(info); },
+  },
+  anagram: {
+    prompt(a, p) { typed(a, `<div class="row" style="justify-content:center">${p.letters.split('').map(l => `<span class="q" style="padding:6px 12px;font-size:clamp(22px,6vw,38px)">${esc(l.toUpperCase())}</span>`).join('')}</div>`, 'Retrouve le mot caché'); },
+    round(a, info) { a.insertAdjacentHTML('beforeend', `<p class="hint">Le mot était <b class="hot">${esc(info.word)}</b></p>`); return typedLines(info); },
+  },
+  dice: {
+    prompt(a) {
+      Object.assign(D, { n: 0, tot: 0, bust: false, stop: false });
+      a.innerHTML = `<div id="die">${dieSvg(0)}</div><div class="clockd" id="dt">0</div><p class="hint" id="dh">points en jeu</p>${mine() ? '<button class="bigbtn" id="ds">Je garde</button><p class="hint">ou barre Espace</p>' : ''}`;
+      if (!mine()) return;
+      const stop = () => { if (D.sent || D.bust) return; D.stop = true; dsend({ n: D.n }); $('#ds').disabled = true; $('#ds').textContent = `Gardé : ${D.tot}`; };
+      $('#ds').onclick = stop;
+      D.key = e => { if (e.code === 'Space') { stop(); return true; } };
+    },
+    event(m) {
+      if (m.type !== 'roll') return;
+      const { v, k } = m.data, die = $('#die');
+      if (die) { die.innerHTML = dieSvg(v); die.firstChild.classList.add('pop'); }
+      if (v === 1) {
+        D.bust = true; beep(90, 0.6, 'sawtooth');
+        arena().classList.add('boom-bg'); later(() => arena() && arena().classList.remove('boom-bg'), 800);
+        if (!D.stop) { $('#dt').textContent = '0'; $('#dh').textContent = 'Le dé maudit ! Tout est perdu'; const b = $('#ds'); if (b) { b.disabled = true; b.textContent = 'Perdu'; } }
+        return;
+      }
+      beep(300 + v * 60, 0.06);
+      if (!D.stop) { D.n = k + 1; D.tot += v; $('#dt').textContent = D.tot; }
+    },
+    round(a, info) {
+      a.innerHTML = `<p class="hint">Les lancers</p><div class="row" style="justify-content:center">${info.rolls.map(v => `<div style="width:44px">${dieSvg(v)}</div>`).join('')}</div>`;
+      return [0, 1].map(k => (info.n[k] == null ? 'ne s\'est pas arrêté : 0' : info.tot[k] === 0 && info.n[k] > 0 ? 'trop tard : 0' : `a gardé ${info.tot[k]} points`));
+    },
+  },
+  rps: {
+    prompt(a) {
+      if (!mine()) { a.innerHTML = '<div class="big">Chi… fou… mi…</div><p class="hint">Les duellistes choisissent en secret</p>'; return; }
+      a.innerHTML = `<p class="hint">Fais ton choix</p><div class="rpsrow">${LIB.RPS.map((n, k) => `<button class="rpsbtn" data-k="${k}">${RPS_SVG[k]}<span>${n}</span><span class="kb">${k + 1}</span></button>`).join('')}</div>`;
+      const bs = [...a.querySelectorAll('.rpsbtn')];
+      const choose = k => { if (D.sent || k < 0 || k > 2) return; dsend({ k }); bs.forEach(b => { b.disabled = true; b.setAttribute('aria-pressed', +b.dataset.k === k); }); };
+      bs.forEach(b => { b.onclick = () => choose(+b.dataset.k); });
+      D.key = e => { const k = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (k >= 0) { choose(k); return true; } };
+    },
+    round(a, info) {
+      a.innerHTML = `<div class="hands">${[0, 1].map(k => `<div class="hand pop"><div style="width:90px">${info.k[k] == null ? '<div class="big">?</div>' : RPS_SVG[info.k[k]]}</div><b>${esc(who(k).name)}</b></div>`).join('<div class="big" style="align-self:center">VS</div>')}</div>`;
+      return info.k.map(k => (k == null ? 'pas de choix' : LIB.RPS[k]));
+    },
+  },
+  penalty: {
+    prompt(a, p) {
+      D.sh = p.shooter;
+      const role = D.i < 0 ? null : D.i === p.shooter ? 'shoot' : 'keep';
+      a.innerHTML = `${goalSvg()}<p class="hint">${role === 'shoot' ? 'Tu tires : choisis ton côté' : role === 'keep' ? 'Tu es dans les buts : choisis où plonger' : `${esc(who(p.shooter).name)} tire, ${esc(who(1 - p.shooter).name)} garde`}</p>
+        ${role ? `<div class="row" style="justify-content:center">${ZONES.map((z, k) => `<button class="ghost" data-k="${k}" style="min-width:96px;position:relative">${z}<span class="kb">${k + 1}</span></button>`).join('')}</div>` : ''}`;
+      if (!role) return;
+      const bs = [...a.querySelectorAll('[data-k]')];
+      const choose = k => { if (D.sent || k < 0 || k > 2) return; dsend({ k }); bs.forEach(b => { b.disabled = true; if (+b.dataset.k === k) b.style.borderColor = '#fff'; }); };
+      bs.forEach(b => { b.onclick = () => choose(+b.dataset.k); });
+      D.key = e => { const k = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (k >= 0) { choose(k); return true; } };
+    },
+    round(a, info) {
+      a.innerHTML = goalSvg() + `<div class="big pop" style="color:${info.goal ? 'var(--mint)' : 'var(--pink)'}">${info.goal ? 'BUT !' : 'Arrêt !'}</div>`;
+      const ball = $('#gball'), kp = $('#gkeep'), X = [93, 200, 307];
+      setTimeout(() => {
+        if (info.dive != null && kp) kp.style.transform = `translateX(${X[info.dive] - 200}px)`;
+        if (info.shot != null && ball) ball.style.transform = `translate(${X[info.shot] - 200}px, -125px)`;
+      }, 60);
+      return [0, 1].map(k => { const v = k === info.shooter ? info.shot : info.dive; return `${k === info.shooter ? 'tire' : 'plonge'} ${v == null ? ': rien' : ZONES[v].toLowerCase()}`; });
+    },
+  },
+  nummem: {
+    prompt(a, p) {
+      a.innerHTML = `<p class="hint" id="nh">Mémorise ce nombre de ${p.len} chiffres</p><div class="q" id="nq">…</div><div id="ni"></div>`;
+      D.numShow = p.show;
+    },
+    event(m) {
+      if (m.type !== 'num') return;
+      $('#nq').textContent = m.data.n.replace(/(\d{3})(?=\d)/g, '$1 ');
+      later(() => {
+        $('#nq').textContent = '? ? ?';
+        if (!mine()) { $('#nh').textContent = 'Les duellistes tapent le nombre'; return; }
+        $('#nh').textContent = 'Tape le nombre';
+        $('#ni').innerHTML = '<input class="typebox" id="nin" inputmode="numeric" autocomplete="off" aria-label="Nombre"><button class="go sm" id="nok">Valider</button>';
+        const i = $('#nin'), send = () => { if (D.sent) return; dsend({ v: i.value }); i.disabled = true; $('#nok').disabled = true; };
+        i.focus(); i.addEventListener('keydown', e => { if (e.key === 'Enter') send(); }); $('#nok').onclick = send;
+      }, D.numShow);
+    },
+    round(a, info) {
+      a.innerHTML = `<p class="hint">Le nombre</p><div class="q">${esc(info.n)}</div>`;
+      return [0, 1].map(k => (info.good[k] ? 'juste' : info.v[k] ? `« ${esc(info.v[k])} » (faux)` : 'pas de réponse'));
+    },
+  },
+  chimp: {
+    prompt(a, p) {
+      const at = new Map(p.cells.map((c, i) => [c, i + 1]));
+      a.innerHTML = `<p class="hint" id="ch">${mine() ? 'Touche les nombres dans l\'ordre' : `${p.cells.length} nombres à retenir`}</p><div class="grid20">${[...Array(20)].map((_, c) => `<button class="cell ${at.has(c) ? 'n' : ''}" data-c="${c}" ${mine() && at.has(c) ? '' : 'disabled'}>${at.get(c) || ''}</button>`).join('')}</div>`;
+      if (!mine()) return;
+      const seq = [], cells = [...a.querySelectorAll('.cell.n')];
+      cells.forEach(b => { b.onclick = () => {
+        if (D.sent) return;
+        const c = +b.dataset.c; seq.push(c);
+        if (seq.length === 1) cells.forEach(x => x.classList.add('mask'));
+        if (c !== p.cells[seq.length - 1]) { beep(140, 0.2, 'sawtooth'); dsend({ seq, ms: now() - D.t0 }); $('#ch').textContent = 'Raté !'; cells.forEach(x => { x.disabled = true; }); return; }
+        b.classList.add('gone'); beep(400 + seq.length * 40, 0.04);
+        if (seq.length === p.cells.length) { const ms = now() - D.t0; dsend({ seq, ms }); $('#ch').textContent = f2(ms); }
+      }; });
+    },
+    round(a, info) { return [0, 1].map(k => (info.ok[k] ? `juste en ${f2(info.ms[k])}` : 'raté')); },
+  },
+  stack: {
+    prompt(a, p) {
+      if (!mine()) { a.innerHTML = `${towerSvg([{ x: 0.25, w: 0.5 }], null, 0)}<p class="hint">Les duellistes empilent leurs blocs</p>`; return; }
+      const ts = []; let t0 = now(), over = false;
+      a.innerHTML = `<div id="tw"></div><div class="row" style="justify-content:center"><span class="hint" id="th">Étage 0</span><button class="ghost" id="tst">J'arrête là</button></div>`;
+      const finish = () => { if (D.sent) return; over = true; dsend({ ts }); $('#tst').disabled = true; };
+      const drop = () => {
+        if (D.sent || over) return;
+        ts.push(now() - t0); t0 = now();
+        const r = LIB.stackSim(p, ts);
+        if (r.fell || r.floors >= 15) { over = true; beep(r.fell ? 140 : 900, 0.3, r.fell ? 'sawtooth' : 'triangle'); $('#tw').innerHTML = towerSvg(r.blocks, r.fell ? { ...r.fell, fall: true } : null, r.blocks.length); finish(); $('#th').textContent = `${r.floors} étages`; return; }
+        beep(300 + r.floors * 40, 0.05); $('#th').textContent = `Étage ${r.floors}`;
+      };
+      loop(() => {
+        if (!$('#tw') || over) return false;
+        const r = LIB.stackSim(p, ts), k = ts.length, pw = r.w, x = (1 - pw) * LIB.tri((now() - t0) / LIB.stackPeriod(p, k));
+        $('#tw').innerHTML = towerSvg(r.blocks, { x, w: pw }, r.blocks.length);
+      });
+      tapArea(a, drop);
+      $('#tst').onclick = e => { e.stopPropagation(); finish(); };
+    },
+    round(a, info) {
+      a.innerHTML = `<div class="hands">${[0, 1].map(k => `<div class="hand" style="width:min(42vw,240px)">${towerSvg(info.blocks[k].length ? info.blocks[k] : [{ x: 0.25, w: 0.5 }], null, 0, who(k).color)}<b>${esc(who(k).name)}</b></div>`).join('')}</div>`;
+      return [0, 1].map(k => `${plural(info.floors[k], 'étage')}, largeur ${Math.round(info.w[k] * 100)} %`);
+    },
+  },
+  center: {
+    prompt(a, p) {
+      a.innerHTML = `<p class="hint">Arrête le curseur sur le trait central</p><div class="gauge" id="gg"><i id="gc" style="--c:${who(Math.max(0, D.i)).color}"></i></div><p class="hint">${mine() ? 'Clic ou Espace' : 'Les duellistes visent le centre'}</p>`;
+      let stop = false;
+      loop(() => { const c = $('#gc'); if (!c || stop) return false; c.style.left = LIB.tri((now() - D.t0) / p.P + p.off) * 100 + '%'; });
+      if (mine()) tapArea(a, () => { if (D.sent) return; stop = true; dsend({ t: now() - D.t0 }); });
+    },
+    round(a, info) {
+      a.innerHTML = `<div class="gauge">${info.pos.map((x, k) => (x == null ? '' : `<i style="left:${x * 100}%;--c:${who(k).color}"></i>`)).join('')}</div>`;
+      return info.pos.map(x => (x == null ? 'pas arrêté' : `à ${Math.round(Math.abs(x - 0.5) * 200)} % du centre`));
+    },
+  },
+
   memo: {
     prompt(a, p) {
       a.innerHTML = `<p class="hint" id="mh">Regarde bien la série de ${p.seq.length} cartes…</p><div class="pads">${SUITS.map(([s, c], k) => `<button class="pad" data-k="${k}" style="--p:${c}" disabled aria-label="Carte ${k + 1}">${s}<span class="kb">${k + 1}</span></button>`).join('')}</div>`;
@@ -683,7 +918,7 @@ const CG = {
   chrono: {
     prompt(a, p) {
       D.T = p.T;
-      a.innerHTML = `${dialSvg(p.T, [{ color: '#1b1a17' }])}<div class="clockd" id="ck">0,00</div><p class="hint">Arrête-le pile à <b class="hot">${p.T},00 s</b>${mine() ? ' : clic ou Espace' : ''}</p>`;
+      a.innerHTML = `${dialSvg(p.T, [{ color: '#ffffff' }])}<div class="clockd" id="ck">0,00</div><p class="hint">Arrête-le pile à <b class="hot">${p.T},00 s</b>${mine() ? ' : clic ou Espace' : ''}</p>`;
       let stopped = false;
       loop(() => {
         if (stopped || !$('#ck')) return false;
@@ -788,7 +1023,7 @@ function renderFinal() {
   } else {
     const [a, b] = S.teamScore, best = ps.slice().sort((x, y) => y.wins - x.wins)[0];
     body = `<p class="win">${a === b ? 'Égalité parfaite' : `L'équipe ${a > b ? 'A' : 'B'} gagne`}</p>
-      <div class="vs"><div class="fighter" style="--c:var(--red)"><b>Équipe A</b><span>${a}</span></div><div class="vsx">VS</div><div class="fighter" style="--c:var(--blue)"><b>Équipe B</b><span>${b}</span></div></div>
+      <div class="vs"><div class="fighter" style="--c:var(--pink)"><b>Équipe A</b><span>${a}</span></div><div class="vsx">VS</div><div class="fighter" style="--c:#14a3b8"><b>Équipe B</b><span>${b}</span></div></div>
       ${best ? `<p>Meilleur duelliste : <b>${esc(best.name)}</b>, ${plural(best.wins, 'victoire')}.</p>` : ''}`;
   }
   app.innerHTML = `<section class="poster"><p class="kick">Fin de la partie</p>${body}
@@ -814,6 +1049,7 @@ function renderFinal() {
 
 // ---------- atelier ----------
 const NOTES = 'gambleparty-avis';
+const NEW = ['aim', 'mole', 'type', 'dice', 'rps', 'penalty', 'nummem', 'chimp', 'anagram', 'stack', 'glance', 'center'];
 const VERDICTS = [['keep', 'À garder'], ['fix', 'À améliorer'], ['drop', 'À enlever']];
 function openAtelier() { stopDuel(); ui.view = 'atelier'; renderAtelier(); window.scrollTo(0, 0); }
 function closeAtelier() { stopDuel(); ui.view = null; if (S && ME) { lastKey = ''; render(); } else renderHome(); }
@@ -829,7 +1065,7 @@ function renderAtelier() {
     <div class="row"><button class="ghost" data-act="close">${S && ME ? 'Retour au salon' : 'Retour à l\'accueil'}</button><button class="go gold sm" style="width:auto;margin:0" data-act="recap">Copier mon récap</button></div><div id="recap"></div></section>
     ${Object.entries(CAT.cats).map(([k, name]) => `<section class="poster"><h2>${esc(name)}</h2><div class="games">${CAT.games.filter(g => g.cat === k).map(g => {
       const v = n[g.id] || {};
-      return `<article class="gcard"><div class="gtop"><h3>${esc(g.name)}</h3>${g.target ? `<span class="badge">premier à ${g.target}</span>` : ''}</div>
+      return `<article class="gcard"><div class="gtop"><h3>${esc(g.name)}${NEW.includes(g.id) ? '<span class="newtag">Nouveau</span>' : ''}</h3>${g.target ? `<span class="badge">premier à ${g.target}</span>` : ''}</div>
         <ol class="rules">${g.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ol>
         <button class="go sm" data-act="play" data-v="${g.id}">Jouer contre le bot</button>
         <div class="verdict" data-g="${g.id}">${VERDICTS.map(([id, lab]) => `<button class="tg ${id}" data-act="vd" data-v="${g.id}:${id}" aria-pressed="${v.v === id}">${lab}</button>`).join('')}</div>
@@ -864,7 +1100,7 @@ function renderPractice(gid) {
   acts = { back: () => { stopDuel(); ui.view = 'atelier'; renderAtelier(); } };
   window.scrollTo(0, 0);
   mountDuel($('#duelbox'), {
-    gid, i: 0, local: true, A: { name, color: '#e5493a' }, B: { name: 'Bot', color: '#4a7cf0' }, note: 'Entraînement contre le bot',
+    gid, i: 0, local: true, A: { name, color: '#ff4fa3' }, B: { name: 'Bot', color: '#5b8cff' }, note: 'Entraînement contre le bot',
     onEnd: w => endOverlay(w === 0 ? 'Victoire !' : 'Le bot gagne', 'Rejouer', () => renderPractice(gid)),
   });
 }

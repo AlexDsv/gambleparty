@@ -79,6 +79,40 @@
   // Cible : position du viseur (dans un disque de rayon 1) au temps t
   const aim = (p, t) => [0.9 * Math.sin(p.fx * t + p.px), 0.9 * Math.sin(p.fy * t + p.py)];
 
+
+  // --- Mots (sans accents pour taper vite sur tous les claviers) ---
+  const TYPE_WORDS = ['parapluie', 'croissant', 'girafe', 'trampoline', 'pyjama', 'kangourou', 'saxophone', 'labyrinthe', 'chocolat', 'dinosaure', 'hippopotame', 'crocodile', 'astronaute', 'papillon', 'manette', 'fromage', 'baguette', 'tornade', 'volcan', 'sandwich', 'pingouin', 'perroquet', 'ascenseur', 'trottinette', 'champignon', 'moustache', 'escargot', 'aspirateur', 'casquette', 'toboggan', 'marmotte', 'hamburger', 'boussole', 'citrouille', 'parachute'];
+  const ANAGRAMS = ['maison', 'jardin', 'soleil', 'cheval', 'bateau', 'pirate', 'tomate', 'orange', 'lapin', 'musique', 'camion', 'poisson', 'guitare', 'ballon', 'nuage', 'montagne', 'cerise', 'banane', 'citron', 'renard', 'souris', 'tigre', 'requin', 'plage', 'sable', 'train', 'avion', 'cadeau', 'bougie', 'lampe', 'tableau', 'crayon', 'cahier', 'horloge', 'valise', 'fourmi', 'abeille', 'dragon', 'robot', 'castor', 'panda', 'koala', 'gorille', 'chameau', 'mouton', 'cochon', 'canard'];
+  const norm = w => String(w || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
+  function scramble(w) { let x; do x = shuffle(w.split('')).join(''); while (x === w); return x; }
+  // Réponse tapée : juste + le plus rapide marque
+  function scoreTyped(p, priv, subs) {
+    const ok = subs.map(s => !!(s && norm(s.w) === priv.word));
+    const ms = subs.map(s => (s ? num(s.ms, 0, 60000) : null));
+    const pts = [0, 0];
+    if (ok[0] && ok[1]) { if (ms[0] < ms[1]) pts[0] = 1; else if (ms[1] < ms[0]) pts[1] = 1; }
+    else if (ok[0]) pts[0] = 1; else if (ok[1]) pts[1] = 1;
+    return { pts, info: { word: priv.word, ok, ms, w: subs.map(s => (s ? String(s.w || '').slice(0, 30) : null)) } };
+  }
+  // La Tour : simulation déterministe, rejouée à l'identique par le serveur et le navigateur
+  const STACK_MAX = 15;
+  const stackPeriod = (p, k) => Math.max(520, p.base - k * 70);
+  function stackSim(p, ts) {
+    let px = 0.25, pw = 0.5;
+    const blocks = [{ x: px, w: pw }];
+    for (let k = 0; k < Math.min(ts.length, STACK_MAX); k++) {
+      const t = num(ts[k], 0, 60000);
+      if (t === null) break;
+      const x = (1 - pw) * tri(t / stackPeriod(p, k));
+      const l = Math.max(px, x), r = Math.min(px + pw, x + pw);
+      if (r - l < 0.01) return { floors: k, w: pw, blocks, fell: { x, w: pw } };
+      px = l; pw = r - l;
+      blocks.push({ x: px, w: pw });
+    }
+    return { floors: blocks.length - 1, w: pw, blocks };
+  }
+  const RPS = ['Pierre', 'Feuille', 'Ciseaux'];
+
   const GAMES = {
     light: {
       name: 'Feu vert', cat: 'speed', target: 3, maxRounds: 7,
@@ -243,6 +277,192 @@
         return { delay: best, data: { t: best } };
       },
     },
+
+    // ===== Nouveaux duels =====
+    aim: {
+      name: 'Chasse aux cibles', cat: 'speed', target: 2, maxRounds: 5,
+      rules: ['8 cibles apparaissent l\'une après l\'autre, aux mêmes endroits pour vous deux.', 'Touche-les le plus vite possible. Chaque clic raté ajoute 0,3 s de pénalité.', 'Le meilleur temps marque. Premier à 2.'],
+      prompt() {
+        const pts = [];
+        while (pts.length < 8) { const q = [0.1 + Math.random() * 0.8, 0.12 + Math.random() * 0.76]; if (!pts.length || Math.hypot(q[0] - pts[pts.length - 1][0], q[1] - pts[pts.length - 1][1]) > 0.3) pts.push(q); }
+        return { pub: { pts }, priv: {} };
+      },
+      timeout: () => 25000,
+      score(p, priv, subs) {
+        const tot = subs.map(s => { const ms = s ? num(s.ms, 0, 60000) : null; return ms === null ? Infinity : ms + 300 * (num(s.miss, 0, 99) || 0); });
+        const pts = [0, 0];
+        if (tot[0] < tot[1]) pts[0] = 1; else if (tot[1] < tot[0]) pts[1] = 1;
+        return { pts, info: { tot: tot.map(x => (x === Infinity ? null : Math.round(x))) } };
+      },
+      bot() { const ms = 4200 + rnd(2600); return { delay: ms, data: { ms, miss: rnd(3) } }; },
+    },
+    mole: {
+      name: 'Tape-taupe', cat: 'speed', target: 2, maxRounds: 5,
+      rules: ['Des taupes sortent de leurs trous pendant 12 secondes, au même rythme pour vous deux.', 'Tape chaque taupe avant qu\'elle replonge. Taper un trou vide coûte un demi-point.', 'Le meilleur score marque. Premier à 2.'],
+      prompt() {
+        const seq = []; let t = 600, last = -1;
+        while (t < 12000) { let c; do c = rnd(9); while (c === last); last = c; seq.push({ t, c }); t += 420 + rnd(420); }
+        return { pub: { seq, stay: 850 }, priv: {} };
+      },
+      timeout: () => 16000,
+      score(p, priv, subs) {
+        const val = subs.map(s => {
+          if (!s || !Array.isArray(s.hits)) return -Infinity;
+          const hits = new Set(s.hits.filter(i => Number.isInteger(i) && i >= 0 && i < p.seq.length));
+          return hits.size - 0.5 * (num(s.miss, 0, 999) || 0);
+        });
+        const pts = [0, 0];
+        if (val[0] > val[1]) pts[0] = 1; else if (val[1] > val[0]) pts[1] = 1;
+        return { pts, info: { val: val.map(v => (v === -Infinity ? null : v)), n: p.seq.length } };
+      },
+      bot(p) { const hits = p.seq.map((_, i) => i).filter(() => Math.random() < 0.7); return { delay: 12600, data: { hits, miss: rnd(3) } }; },
+    },
+    type: {
+      name: 'Dactylo', cat: 'speed', target: 3, maxRounds: 7,
+      rules: ['Un mot s\'affiche chez vous deux.', 'Tape-le le plus vite possible, puis Entrée (il part tout seul s\'il est juste).', 'Le mot juste tapé le plus vite marque. Premier à 3.'],
+      prompt() { const word = pick(TYPE_WORDS); return { pub: { word }, priv: { word } }; },
+      timeout: () => 15000,
+      score: scoreTyped,
+      bot(p, priv) { const ms = 1600 + priv.word.length * 170 + rnd(1400); return { delay: ms, data: { ms, w: Math.random() < 0.9 ? priv.word : priv.word.slice(1) } }; },
+    },
+    dice: {
+      name: 'Le Dé maudit', cat: 'nerve', target: 2, maxRounds: 6,
+      rules: ['Le dé roule tout seul et chaque lancer s\'ajoute à ton total.', 'Arrête-toi quand tu veux pour garder ton total.', 'Mais si le dé tombe sur 1 avant que tu t\'arrêtes, tu repars avec 0. Le plus gros total marque. Premier à 2.'],
+      prompt() {
+        const bust = 2 + rnd(8), rolls = [];
+        for (let k = 0; k < bust; k++) rolls.push(2 + rnd(5));
+        rolls.push(1);
+        return { pub: { gap: 1000 }, priv: { rolls } };
+      },
+      timeout: (p, priv) => priv.rolls.length * p.gap + 2500,
+      events: (p, priv) => priv.rolls.map((v, k) => ({ at: (k + 1) * p.gap, type: 'roll', data: { v, k } })),
+      score(p, priv, subs) {
+        const bust = priv.rolls.length - 1;
+        const tot = subs.map(s => { const n = s && Number.isInteger(s.n) ? s.n : null; if (n === null || n > bust) return 0; return priv.rolls.slice(0, n).reduce((a, b) => a + b, 0); });
+        const pts = [0, 0];
+        if (tot[0] > tot[1]) pts[0] = 1; else if (tot[1] > tot[0]) pts[1] = 1;
+        return { pts, info: { tot, rolls: priv.rolls, n: subs.map(s => (s && Number.isInteger(s.n) ? s.n : null)) } };
+      },
+      bot() { const n = 2 + rnd(5); return { delay: n * 1000 + 300, data: { n } }; },
+    },
+    rps: {
+      name: 'Chifoumi', cat: 'nerve', target: 3, maxRounds: 9,
+      rules: ['Pierre bat ciseaux, ciseaux bat feuille, feuille bat pierre.', 'Choisis en secret (souris ou touches 1, 2, 3).', 'Le gagnant de la manche marque. Premier à 3.'],
+      prompt() { return { pub: {}, priv: {} }; },
+      timeout: () => 15000,
+      score(p, priv, subs) {
+        const k = subs.map(s => (s && [0, 1, 2].includes(s.k) ? s.k : null));
+        const pts = [0, 0];
+        if (k[0] !== null && k[1] === null) pts[0] = 1;
+        else if (k[1] !== null && k[0] === null) pts[1] = 1;
+        else if (k[0] !== null && k[0] !== k[1]) pts[(k[0] - k[1] + 3) % 3 === 1 ? 0 : 1] = 1;
+        return { pts, info: { k } };
+      },
+      bot() { return { delay: 1200 + rnd(2500), data: { k: rnd(3) } }; },
+    },
+    penalty: {
+      name: 'Tirs au but', cat: 'nerve', target: 3, maxRounds: 10,
+      rules: ['À tour de rôle, l\'un tire et l\'autre plonge.', 'Choisis en secret à gauche, au centre ou à droite (souris ou touches 1, 2, 3).', 'Le tireur marque si le gardien plonge du mauvais côté. Premier à 3 buts.'],
+      prompt(r) { return { pub: { shooter: r % 2 === 1 ? 0 : 1 }, priv: {} }; },
+      timeout: () => 12000,
+      score(p, priv, subs) {
+        const k = subs.map(s => (s && [0, 1, 2].includes(s.k) ? s.k : null));
+        const sh = p.shooter, shot = k[sh], dive = k[1 - sh];
+        const goal = shot !== null && shot !== dive;
+        const pts = [0, 0]; if (goal) pts[sh] = 1;
+        return { pts, info: { shooter: sh, shot, dive, goal } };
+      },
+      bot() { return { delay: 1000 + rnd(2500), data: { k: rnd(3) } }; },
+    },
+    nummem: {
+      name: 'Mémoire des chiffres', cat: 'brains', target: 1, maxRounds: 12,
+      rules: ['Un nombre s\'affiche quelques secondes, le même chez vous deux.', 'Une fois caché, tape-le de mémoire.', 'Il gagne un chiffre à chaque manche. Le premier qui se trompe alors que l\'autre réussit a perdu.'],
+      prompt(r) { let n = String(1 + rnd(9)); for (let i = 1; i < 2 + r; i++) n += rnd(10); return { pub: { len: n.length, show: 1000 + n.length * 450 }, priv: { n } }; },
+      timeout: p => p.show + 15000,
+      events: (p, priv) => [{ at: 0, type: 'num', data: { n: priv.n } }],
+      score(p, priv, subs) {
+        const good = subs.map(s => !!(s && String(s.v || '').replace(/\D/g, '') === priv.n));
+        const pts = [0, 0];
+        if (good[0] && !good[1]) pts[0] = 1; else if (good[1] && !good[0]) pts[1] = 1;
+        return { pts, info: { n: priv.n, good, v: subs.map(s => (s ? String(s.v || '').slice(0, 20) : null)) } };
+      },
+      bot(p, priv) { const ok = Math.random() < Math.max(0.25, 1 - 0.09 * (priv.n.length - 4)); return { delay: p.show + 1500 + rnd(2500), data: { v: ok ? priv.n : priv.n.slice(0, -1) + ((+priv.n.slice(-1) + 1) % 10) } }; },
+    },
+    chimp: {
+      name: 'Ordre des nombres', cat: 'brains', target: 3, maxRounds: 8,
+      rules: ['Des nombres s\'affichent sur une grille, aux mêmes places pour vous deux.', 'Touche-les dans l\'ordre, de 1 au plus grand. Dès le premier clic, les autres se cachent !', 'L\'ordre juste le plus rapide marque. Premier à 3.'],
+      prompt(r) { const n = Math.min(10, 4 + r); return { pub: { cells: shuffle([...Array(20).keys()]).slice(0, n) }, priv: {} }; },
+      timeout: () => 20000,
+      score(p, priv, subs) {
+        const ok = subs.map(s => !!(s && Array.isArray(s.seq) && s.seq.length === p.cells.length && s.seq.every((c, i) => c === p.cells[i])));
+        const ms = subs.map(s => (s ? num(s.ms, 0, 60000) : null));
+        const pts = [0, 0];
+        if (ok[0] && ok[1]) { if (ms[0] < ms[1]) pts[0] = 1; else if (ms[1] < ms[0]) pts[1] = 1; }
+        else if (ok[0]) pts[0] = 1; else if (ok[1]) pts[1] = 1;
+        return { pts, info: { ok, ms } };
+      },
+      bot(p) { const n = p.cells.length, ok = Math.random() < Math.max(0.3, 1.1 - 0.08 * n), ms = 900 + n * 480 + rnd(1500); return { delay: ms, data: { ms, seq: ok ? p.cells : p.cells.slice().reverse() } }; },
+    },
+    anagram: {
+      name: 'Anagramme', cat: 'brains', target: 3, maxRounds: 7,
+      rules: ['Les lettres d\'un mot sont mélangées.', 'Retrouve le mot et tape-le (il part tout seul s\'il est juste).', 'La bonne réponse la plus rapide marque. Premier à 3.'],
+      prompt() { const word = pick(ANAGRAMS); return { pub: { letters: scramble(word) }, priv: { word } }; },
+      timeout: () => 30000,
+      score: scoreTyped,
+      bot(p, priv) { const ok = Math.random() < 0.7, ms = 3500 + rnd(9000); return { delay: ms, data: { ms, w: ok ? priv.word : p.letters } }; },
+    },
+    stack: {
+      name: 'La Tour', cat: 'skill', target: 2, maxRounds: 5,
+      rules: ['Un bloc glisse au-dessus de ta tour : clique (ou Espace) pour le lâcher.', 'Ce qui dépasse est coupé, et le bloc suivant est plus petit et plus rapide.', 'La tour la plus haute marque, puis la plus large en cas d\'égalité. Premier à 2.'],
+      prompt() { return { pub: { base: 1300 + rnd(300) }, priv: {} }; },
+      timeout: () => 45000,
+      score(p, priv, subs) {
+        const r = subs.map(s => (s && Array.isArray(s.ts) ? stackSim(p, s.ts) : { floors: 0, w: 0 }));
+        const v = r.map(x => x.floors + x.w);
+        const pts = [0, 0];
+        if (v[0] > v[1]) pts[0] = 1; else if (v[1] > v[0]) pts[1] = 1;
+        return { pts, info: { floors: r.map(x => x.floors), w: r.map(x => x.w), blocks: r.map(x => x.blocks || []) } };
+      },
+      bot(p) {
+        const ts = []; let px = 0.25, pw = 0.5; const goal = 5 + rnd(8);
+        for (let k = 0; k < goal; k++) {
+          const P = stackPeriod(p, k), want = Math.min(0.999, Math.max(0, px / (1 - pw || 1) + (Math.random() - 0.5) * 0.12));
+          const t = want * P; ts.push(t);
+          const x = (1 - pw) * tri(t / P), l = Math.max(px, x), r = Math.min(px + pw, x + pw);
+          if (r - l < 0.01) break; px = l; pw = r - l;
+        }
+        return { delay: 2000 + ts.length * 1100, data: { ts } };
+      },
+    },
+    glance: {
+      name: 'Coup d\'œil', cat: 'skill', target: 3, maxRounds: 8,
+      rules: ['Un nuage de points s\'affiche une seconde et demie.', 'Devine combien il y en avait parmi les propositions.', 'La bonne réponse la plus rapide marque. Premier à 3.'],
+      ...quiz(() => {
+        const n = 9 + rnd(22), dots = [];
+        while (dots.length < n) { const q = [0.06 + Math.random() * 0.88, 0.08 + Math.random() * 0.84]; if (dots.every(d => Math.hypot(d[0] - q[0], d[1] - q[1]) > 0.07)) dots.push(q.map(v => Math.round(v * 1000) / 1000)); }
+        const o = new Set([n]); while (o.size < 4) { const v = n + (rnd(2) ? 1 : -1) * (1 + rnd(5)); if (v > 3) o.add(v); }
+        const opts = shuffle([...o]);
+        return { q: { dots }, opts: opts.map(String), ok: opts.indexOf(n) };
+      }),
+    },
+    center: {
+      name: 'Pile au centre', cat: 'skill', target: 3, maxRounds: 7,
+      rules: ['Un curseur file sur une jauge, de plus en plus vite à chaque manche.', 'Arrête-le (clic ou Espace) le plus près possible du trait central.', 'Le plus proche du centre marque. Premier à 3.'],
+      prompt(r) { return { pub: { P: Math.max(380, 1000 - r * 90), off: Math.random() * 2 }, priv: {} }; },
+      timeout: () => 12000,
+      score(p, priv, subs) {
+        const pos = subs.map(s => { const t = s ? num(s.t, 0, 20000) : null; return t === null ? null : tri(t / p.P + p.off); });
+        const d = pos.map(x => (x === null ? Infinity : Math.abs(x - 0.5)));
+        const pts = [0, 0];
+        if (d[0] < d[1]) pts[0] = 1; else if (d[1] < d[0]) pts[1] = 1;
+        return { pts, info: { pos } };
+      },
+      bot(p) {
+        let best = 1000, bd = 9;
+        for (let i = 0; i < 6; i++) { const t = 800 + rnd(4000), d = Math.abs(tri(t / p.P + p.off) - 0.5); if (d < bd) { bd = d; best = t; } }
+        return { delay: best, data: { t: best } };
+      },
+    },
   };
 
   // Qui a gagné le duel après une manche ? (règle commune serveur + entraînement)
@@ -259,5 +479,5 @@
   const CATS = { speed: 'Vitesse', nerve: 'Sang-froid', brains: 'Cerveau', skill: 'Adresse' };
   const catalog = Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, cat: g.cat, rules: g.rules, target: g.target || null }));
 
-  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim };
+  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim, stackSim, stackPeriod, norm, RPS };
 });

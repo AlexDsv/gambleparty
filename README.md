@@ -2,6 +2,15 @@
 
 Des duels éclair entre potes, chacun chez soi. Un joueur crée un salon et envoie le lien. À chaque manche, deux joueurs s'affrontent dans un mini-jeu pendant que les autres misent leurs jetons sur le vainqueur.
 
+## Les 24 mini-jeux
+
+| Famille | Jeux |
+|---|---|
+| Vitesse | Feu vert, Le Chapardeur, Tir à la corde, Chasse aux cibles, Tape-taupe, Dactylo |
+| Sang-froid | La Bombe, Le Grand Bluff, Le Dé maudit, Chifoumi, Tirs au but |
+| Cerveau | Calcul éclair, L'intrus, Couleur piège, Bug de mémoire, Mémoire des chiffres, Ordre des nombres, Anagramme |
+| Adresse | Le Chrono, Avion en papier, Tir à la cible, La Tour, Coup d'œil, Pile au centre |
+
 ## Modes
 
 - **Paris** : 12 jetons chacun. Les spectateurs misent de 1 à 3 jetons, la cote bouge selon les mises, et le plus riche à la fin gagne. En option, un gage est tiré au sort parmi les moins riches.
@@ -37,10 +46,10 @@ Sur l'offre gratuite, le serveur s'endort après 15 minutes sans visite : la pre
 | Fichier | Rôle |
 |---|---|
 | `server.js` | Salons, déroulé des manches, paris, équipes, attente des joueurs prêts, reconnexion |
-| `shared/games.js` | Les 12 mini-jeux : consignes, arbitrage, points, et le bot d'entraînement. Utilisé à la fois par le serveur et par le navigateur |
+| `shared/games.js` | Les 24 mini-jeux : consignes, arbitrage, points, et le bot d'entraînement. Utilisé à la fois par le serveur et par le navigateur |
 | `public/index.html` | Page unique |
 | `public/app.js` | Écrans, scènes animées des mini-jeux, atelier, moteur local contre le bot |
-| `public/style.css` | Le style (tapis de jeu sombre) |
+| `public/style.css` | Le style (thème sombre violet) |
 
 ## Comment c'est arbitré
 
@@ -55,6 +64,7 @@ L'atelier et l'essai des règles utilisent le même fichier `shared/games.js`, j
    - `timeout(pub, priv)` : durée maximale de la manche, en millisecondes.
    - `score(pub, priv, subs)` : `subs` contient les deux réponses. Renvoie `{ pts: [0|1, 0|1], info }`.
    - `bot(pub, priv)` : renvoie `{ delay, data }`, la réponse du bot d'entraînement.
+   - `events(pub, priv)` (facultatif) : liste de `{ at, type, data }` envoyés pendant la manche (explosion de la bombe, lancers du dé…).
 2. Dans `public/app.js`, ajoute une entrée du même nom à `CG` :
    - `prompt(arene, pub)` : dessine la scène et appelle `dsend({...})` avec la réponse du joueur.
    - `round(arene, info)` : affiche le résultat et renvoie une ligne de texte par joueur.

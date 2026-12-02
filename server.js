@@ -175,7 +175,7 @@ function nextDuelRound(room) {
   const { pub: p, priv } = g.prompt(d.r);
   Object.assign(d, { prompt: p, priv, state: 'round' });
   io.to(room.code).emit('duel:prompt', { r: d.r, prompt: p, score: d.score });
-  if (g.events) g.events(p, priv).forEach(ev => room.timers.push(setTimeout(() => io.to(room.code).emit('duel:event', { type: ev.type, r: d.r }), ev.at)));
+  if (g.events) g.events(p, priv).forEach(ev => room.timers.push(setTimeout(() => io.to(room.code).emit('duel:event', { type: ev.type, r: d.r, data: ev.data }), ev.at)));
   room.timer = setTimeout(() => endDuelRound(room), g.timeout(p, priv));
 }
 function endDuelRound(room) {
