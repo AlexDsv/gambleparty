@@ -113,6 +113,45 @@
   }
   const RPS = ['Pierre', 'Feuille', 'Ciseaux'];
 
+  // --- Créatif : dessin et punchline, départagés par le vote du public ---
+  const DRAW_PROMPTS = ['Un chat qui fait du ski', 'Une pizza qui part en vacances', 'Un dinosaure au fast-food', 'Le pire super-héros du monde', 'Un requin chez le dentiste', 'Un fantôme qui a peur du noir', 'Un escargot qui fait un excès de vitesse', 'Une banane en pleine crise existentielle', 'Un robot amoureux d\'un grille-pain', 'Un pigeon en costume-cravate', 'Une vache astronaute', 'Le petit-déjeuner d\'un vampire', 'Un cactus qui veut un câlin', 'Une licorne au chômage', 'Un hamster qui soulève de la fonte', 'Le pire tatouage possible', 'Un chien qui passe son permis', 'Une baleine dans une baignoire', 'Un ninja très maladroit', 'Un sandwich qui a le vertige', 'Un pingouin en vacances à la plage', 'Le monstre sous le lit qui a peur de toi', 'Un extraterrestre qui découvre la raclette', 'Un gâteau d\'anniversaire raté', 'Une girafe coincée dans un ascenseur', 'Un pirate qui a le mal de mer', 'Une tortue qui fait du parkour', 'Le roi des frites', 'Une chaussette perdue qui cherche sa jumelle', 'Un poisson qui fait du vélo', 'Un bonhomme de neige en plein été', 'Un ordinateur qui a la grippe', 'Un mouton qui compte les humains pour s\'endormir', 'Un éléphant caché derrière un lampadaire', 'Ta tête un lundi matin', 'Le boss final d\'un jeu sur les légumes'];
+  const PUNCH_PROMPTS = ['La pire excuse pour arriver en retard : ___', 'Ce qu\'un chat pense vraiment de toi : ___', 'Le pire nom pour un restaurant : ___', 'Le pire cadeau d\'anniversaire : ___', 'Ce qu\'il ne faut jamais dire à un premier rendez-vous : ___', 'Le slogan d\'une marque de chaussettes : ___', 'Le titre du prochain film catastrophe : ___', 'Ce que les extraterrestres pensent de la Terre : ___', 'La pire matière à l\'école : ___', 'Le pire super-pouvoir possible : ___', 'Ce qui se cache vraiment dans le Triangle des Bermudes : ___', 'Le message à ne surtout pas envoyer à ton patron : ___', 'Le pire nom pour un animal de compagnie : ___', 'La vraie raison de la disparition des dinosaures : ___', 'Le pire jeu de société : ___', 'Une très mauvaise idée de tatouage : ___', 'Ce que ton frigo pense de toi : ___', 'La nouvelle épreuve des Jeux olympiques : ___', 'Le pire endroit pour faire une sieste : ___', 'Ce que dit ton GPS quand il en a marre : ___', 'La devise secrète des pigeons : ___', 'Le pire conseil de grand-mère : ___', 'Un parfum de glace qui ne marchera jamais : ___', 'Ce qu\'on trouve dans la poche d\'un pirate : ___', 'Le pire nom de groupe de musique : ___', 'La phrase qui fait peur aux fantômes : ___', 'Le pire métier du monde : ___', 'Ce que pense un poisson rouge pendant 3 secondes : ___', 'Le titre de ton autobiographie : ___', 'La première règle du club des chaussettes perdues : ___', 'Le pire mot de passe possible : ___', 'Ce que dirait ton lit s\'il pouvait parler : ___'];
+  const BOT_PUNCH = ['Un pigeon avec une cravate', 'Le wifi de ma grand-mère', 'Trois ratons laveurs dans un manteau', 'Une raclette à 8 heures du matin', 'Mon chat, apparemment', 'Un tuto YouTube de 4 heures', 'Des chaussettes avec des sandales', 'Un sandwich beaucoup trop sûr de lui', 'Le bruit d\'un modem en 2003', 'Un câlin d\'un cactus'];
+  const DRAW_LIMITS = { strokes: 400, points: 14000 };
+  // Un dessin = une liste de traits { c: couleur, s: taille, p: [x, y, x, y…] } en coordonnées 0-1000
+  function cleanDrawing(d) {
+    if (!d || !Array.isArray(d.strokes)) return { strokes: [] };
+    let total = 0; const out = [];
+    for (const st of d.strokes.slice(0, DRAW_LIMITS.strokes)) {
+      if (!st || !Array.isArray(st.p)) continue;
+      const pts = [];
+      for (const v of st.p) { if (total >= DRAW_LIMITS.points * 2) break; pts.push(Math.round(Math.min(1000, Math.max(0, +v || 0)))); total++; }
+      if (pts.length % 2) pts.pop();
+      if (pts.length >= 2) out.push({ c: Math.min(7, Math.max(0, st.c | 0)), s: Math.min(2, Math.max(0, st.s | 0)), p: pts });
+    }
+    return { strokes: out };
+  }
+  const cleanPunch = d => ({ t: String((d && d.t) || '').replace(/\s+/g, ' ').trim().slice(0, 90) });
+  function botDoodle() {
+    const cx = 380 + rnd(240), cy = 380 + rnd(240), r = 160 + rnd(120), c = rnd(6), circ = [];
+    for (let k = 0; k <= 32; k++) { const a = k / 32 * Math.PI * 2; circ.push(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * (0.8 + Math.random() * 0.3))); }
+    const smile = []; for (let k = 0; k <= 12; k++) { const a = 0.2 * Math.PI + k / 12 * 0.6 * Math.PI; smile.push(Math.round(cx + Math.cos(a) * r * 0.55), Math.round(cy + Math.sin(a) * r * 0.5)); }
+    const scrib = []; for (let k = 0; k < 14; k++) scrib.push(rnd(1000), rnd(1000));
+    return { strokes: [{ c, s: 1, p: circ }, { c: 0, s: 2, p: [cx - r * 0.35, cy - r * 0.2, cx - r * 0.34, cy - r * 0.18].map(Math.round) }, { c: 0, s: 2, p: [cx + r * 0.35, cy - r * 0.2, cx + r * 0.36, cy - r * 0.18].map(Math.round) }, { c: 0, s: 1, p: smile }, { c: (c + 2) % 6, s: 0, p: scrib }] };
+  }
+  // Dépouillement : ballots = choix des votants sur l'ordre affiché, order[k] = auteur de l'entrée k
+  function tally(order, entries, ballots) {
+    const votes = [0, 0];
+    ballots.forEach(k => { if (k === 0 || k === 1) votes[order[k]]++; });
+    const empty = entries.map(e => !e || (e.strokes ? !e.strokes.length : !e.t));
+    let w, coin = false;
+    if (empty[0] && !empty[1]) w = 1;
+    else if (empty[1] && !empty[0]) w = 0;
+    else if (votes[0] !== votes[1]) w = votes[0] > votes[1] ? 0 : 1;
+    else { w = rnd(2); coin = true; }
+    return { votes, w, coin };
+  }
+
   const GAMES = {
     light: {
       name: 'Feu vert', cat: 'speed', target: 3, maxRounds: 7,
@@ -278,6 +317,24 @@
       },
     },
 
+
+    // ===== Créatif : le public vote =====
+    draw: {
+      name: 'Duel de dessin', cat: 'creative', kind: 'vote', voteSec: 25,
+      rules: ['Un sujet s\'affiche, le même pour vous deux.', 'Vous avez 60 secondes pour le dessiner. Les dessins restent anonymes.', 'Les spectateurs votent pour leur dessin préféré : le plus de votes gagne le duel.'],
+      prompt() { return { pub: { word: pick(DRAW_PROMPTS), sec: 60 }, priv: {} }; },
+      timeout: p => p.sec * 1000 + 4000,
+      clean: cleanDrawing,
+      bot() { return { delay: 5000 + rnd(4000), data: botDoodle() }; },
+    },
+    punch: {
+      name: 'Punchline', cat: 'creative', kind: 'vote', voteSec: 25,
+      rules: ['Une phrase à compléter s\'affiche, la même pour vous deux.', 'Vous avez 45 secondes pour écrire la réponse la plus drôle. Les réponses restent anonymes.', 'Les spectateurs votent pour leur préférée : le plus de votes gagne le duel.'],
+      prompt() { return { pub: { text: pick(PUNCH_PROMPTS), sec: 45 }, priv: {} }; },
+      timeout: p => p.sec * 1000 + 4000,
+      clean: cleanPunch,
+      bot() { return { delay: 6000 + rnd(8000), data: { t: pick(BOT_PUNCH) } }; },
+    },
     // ===== Nouveaux duels =====
     aim: {
       name: 'Chasse aux cibles', cat: 'speed', target: 2, maxRounds: 5,
@@ -476,8 +533,8 @@
     return { w: null };
   }
 
-  const CATS = { speed: 'Vitesse', nerve: 'Sang-froid', brains: 'Cerveau', skill: 'Adresse' };
-  const catalog = Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, cat: g.cat, rules: g.rules, target: g.target || null }));
+  const CATS = { speed: 'Vitesse', nerve: 'Sang-froid', brains: 'Cerveau', skill: 'Adresse', creative: 'Créatif' };
+  const catalog = Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, cat: g.cat, rules: g.rules, target: g.target || null, kind: g.kind || null }));
 
-  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim, stackSim, stackPeriod, norm, RPS };
+  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim, stackSim, stackPeriod, norm, RPS, tally, cleanDrawing, cleanPunch };
 });

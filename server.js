@@ -7,7 +7,7 @@ const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
-const { GAMES, CATS, catalog, decide, rnd, pick, shuffle } = require('./shared/games');
+const { GAMES, CATS, catalog, decide, tally, rnd, pick, shuffle } = require('./shared/games');
 
 const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
@@ -108,9 +108,15 @@ function startGame(room) {
   Object.assign(room, { round: 0, deck: [], lastPair: '', teamScore: [0, 0], final: null, cur: null });
   nextRound(room);
 }
-function drawGame(room) {
-  if (!room.deck.length) room.deck = shuffle(Object.keys(GAMES).filter(id => room.settings.cats.includes(GAMES[id].cat)));
-  return room.deck.pop();
+// Les jeux « vote » (créatifs) ont besoin d'au moins un spectateur pour voter
+function drawGame(room, needVoters) {
+  const pool = () => shuffle(Object.keys(GAMES).filter(id => room.settings.cats.includes(GAMES[id].cat) && (!needVoters || GAMES[id].kind !== 'vote')));
+  if (!room.deck.length) room.deck = pool();
+  let k = room.deck.length - 1;
+  while (k >= 0 && needVoters && GAMES[room.deck[k]].kind === 'vote') k--;
+  if (k < 0) { room.deck = pool(); k = room.deck.length - 1; }
+  if (k < 0) return pick(Object.keys(GAMES).filter(id => GAMES[id].kind !== 'vote'));
+  return room.deck.splice(k, 1)[0];
 }
 function pickPair(room) {
   const ps = shuffle(active(room)).sort((x, y) => x.played - y.played);
@@ -126,12 +132,13 @@ function nextRound(room) {
   if (room.round >= room.settings.rounds) return finish(room);
   if (m === 'team' ? [0, 1].some(k => !active(room).some(p => p.team === k)) : active(room).length < 2) return finish(room);
   room.round++;
-  const gameId = drawGame(room);
   if (m === 'team') {
+    const gameId = drawGame(room, active(room).length < 3);
     room.cur = { gameId, a: null, b: null, pick: [null, null], bets: [], ready: [] };
     return showRules(room);
   }
   const [a, b] = pickPair(room);
+  const gameId = drawGame(room, active(room).length < 3);
   room.cur = { gameId, a: a.id, b: b.id, bets: [], pick: [null, null], ready: [] };
   if (!spectators(room).length) return showRules(room);
   phase(room, 'bets', T.bets, showRules);
@@ -184,6 +191,7 @@ function endDuelRound(room) {
   const g = GAMES[c.gameId];
   clearTimers(room);
   d.state = 'between';
+  if (g.kind === 'vote') return startVote(room);
   const res = g.score(d.prompt, d.priv, d.subs);
   d.score[0] += res.pts[0]; d.score[1] += res.pts[1];
   const { w, coin } = decide(g, d.score, d.r);
@@ -191,6 +199,30 @@ function endDuelRound(room) {
   io.to(room.code).emit('duel:round', { r: d.r, pts: res.pts, info: res.info, score: d.score, w, coin: !!c.coin });
   room.timer = setTimeout(() => (w === null ? nextDuelRound(room) : endDuel(room, w)), T.between);
 }
+// Vote du public : les deux créations sont montrées anonymement, dans un ordre au hasard
+function startVote(room) {
+  const c = room.cur, d = c.duel, g = GAMES[c.gameId];
+  d.entries = d.subs.map(x => (x ? g.clean(x) : null));
+  d.order = shuffle([0, 1]);
+  d.voters = spectators(room).map(p => p.id);
+  d.ballots = {};
+  d.state = 'voting';
+  io.to(room.code).emit('duel:vote', { r: d.r, entries: d.order.map(i => d.entries[i]), voters: d.voters, sec: g.voteSec });
+  if (!d.voters.length) return endVote(room);
+  room.timer = setTimeout(() => endVote(room), g.voteSec * 1000 + 1500);
+}
+function endVote(room) {
+  const c = room.cur, d = c.duel;
+  if (!d || d.state !== 'voting') return;
+  clearTimers(room);
+  d.state = 'between';
+  const { votes, w, coin } = tally(d.order, d.entries, Object.values(d.ballots));
+  if (coin) c.coin = true;
+  d.score = [w === 0 ? 1 : 0, w === 1 ? 1 : 0];
+  io.to(room.code).emit('duel:round', { r: d.r, pts: d.score, info: { entries: d.entries, votes, order: d.order }, score: d.score, w, coin });
+  room.timer = setTimeout(() => endDuel(room, w), T.between + 3000);
+}
+
 function startTug(room) {
   const c = room.cur, d = c.duel, g = GAMES[c.gameId];
   Object.assign(d, { state: 'tug', rope: 0, last: [0, 0], r: 1 });
@@ -396,9 +428,20 @@ io.on('connection', socket => {
     const i = [c.a, c.b].indexOf(me.id);
     if (i < 0 || d.subs[i]) return;
     d.subs[i] = data && typeof data === 'object' ? data : {};
+    if (GAMES[c.gameId].kind === 'vote') d.subs[i] = GAMES[c.gameId].clean(d.subs[i]);
     io.to(room.code).emit('duel:subbed', { i, r: d.r });
     const other = byId(room, i ? c.a : c.b);
     if ((d.subs[0] && d.subs[1]) || !other.connected) { const r = room; setTimeout(() => endDuelRound(r), 250); }
+  });
+
+  socket.on('duel:ballot', data => {
+    if (!room || room.phase !== 'duel') return;
+    const d = room.cur.duel;
+    if (!d || d.state !== 'voting' || !d.voters.includes(me.id) || d.ballots[me.id] != null) return;
+    if (!data || (data.k !== 0 && data.k !== 1)) return;
+    d.ballots[me.id] = data.k;
+    io.to(room.code).emit('duel:voted', { r: d.r, n: Object.keys(d.ballots).length });
+    if (d.voters.every(id => d.ballots[id] != null || !byId(room, id)?.connected)) endVote(room);
   });
 
   socket.on('duel:tap', () => {
@@ -430,6 +473,10 @@ io.on('connection', socket => {
       if (!p.connected && r.phase === 'lobby' && r.players.includes(p)) { r.players = r.players.filter(q => q !== p); send(r); }
     }, 30000);
     if (r.phase === 'reveal') checkReady(r);
+    if (r.phase === 'duel' && r.cur.duel && r.cur.duel.state === 'voting') {
+      const d = r.cur.duel;
+      if (d.voters.every(id => d.ballots[id] != null || !byId(r, id)?.connected)) endVote(r);
+    }
     if (r.phase === 'duel') {
       const c = r.cur, d = c.duel, i = [c.a, c.b].indexOf(p.id);
       if (d && d.state === 'round' && i >= 0 && d.subs[1 - i]) endDuelRound(r);

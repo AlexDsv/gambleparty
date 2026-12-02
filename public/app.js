@@ -354,7 +354,20 @@ function localEngine(gid, onEnd) {
   const check = () => { if (subs[0] && subs[1]) T(end, 250, rt); };
   function end() {
     if (st !== 'round') return;
-    st = 'between'; rt.forEach(clearTimeout); rt.length = 0;
+    rt.forEach(clearTimeout); rt.length = 0;
+    if (G.kind === 'vote') {
+      st = 'voting';
+      const entries = subs.map(x => (x ? G.clean(x) : null)), order = LIB.shuffle([0, 1]);
+      onVote({ r, entries: order.map(i => entries[i]), voters: [], sec: 3, local: true });
+      T(() => {
+        st = 'between';
+        const t = LIB.tally(order, entries, [LIB.rnd(2)]), sc = [t.w === 0 ? 1 : 0, t.w === 1 ? 1 : 0];
+        onRound({ r, pts: sc, info: { entries, votes: t.votes, order }, score: sc, w: t.w, coin: t.coin });
+        T(() => finish(t.w), 3200);
+      }, 2800);
+      return;
+    }
+    st = 'between';
     const res = G.score(pub, priv, subs);
     score[0] += res.pts[0]; score[1] += res.pts[1];
     const { w, coin } = LIB.decide(G, score, r);
@@ -400,6 +413,30 @@ function onPrompt(m) {
   a.className = 'arena'; a.onpointerdown = null;
   CG[D.g.id].prompt(a, m.prompt);
 }
+// Vote du public : les deux créations, anonymes, dans un ordre tiré au hasard
+function onVote(m) {
+  if (!D) return;
+  D.timers.forEach(clearTimeout); D.timers = []; cancelAnimationFrame(D.raf); D.key = null;
+  const a = arena(), isDraw = D.g.id === 'draw';
+  const canVote = !D.eng && S && m.voters.includes(ME.id);
+  a.className = 'arena'; a.onpointerdown = null;
+  const head = canVote ? 'Vote pour ta création préférée' : D.eng ? 'Le jury (le bot) vote au hasard…' : D.i >= 0 ? 'Le public vote… croise les doigts' : 'Vote en cours';
+  a.innerHTML = `<p class="hint">${head}</p><div class="entries">${m.entries.map((e, k) => `<div class="entry"><div class="elabel">${isDraw ? 'Dessin' : 'Réponse'} ${'AB'[k]}</div>
+    ${isDraw ? `<canvas class="canvas" data-e="${k}" aria-label="Dessin ${'AB'[k]}"></canvas>` : `<div class="punchcard">${e && e.t ? esc(e.t) : '<i>(rien écrit)</i>'}</div>`}
+    ${canVote ? `<button class="go sm" data-vote="${k}">Voter ${'AB'[k]}</button>` : ''}</div>`).join('')}</div>
+    <p class="hint"><span id="vn">0 vote</span> · <span class="timer" id="vtm">${m.sec} s</span></p>`;
+  [0, 1].forEach(k => stat(k, `${tag(who(k))} attend le verdict`));
+  if (isDraw) requestAnimationFrame(() => a.querySelectorAll('canvas[data-e]').forEach(cv => { sizeCanvas(cv); paint(cv, (m.entries[+cv.dataset.e] || { strokes: [] }).strokes); }));
+  const end = now() + m.sec * 1000;
+  const tick = () => { const e = $('#vtm'); if (!e) return; e.textContent = Math.max(0, Math.ceil((end - now()) / 1000)) + ' s'; later(tick, 250); };
+  tick();
+  if (!canVote) return;
+  a.querySelectorAll('[data-vote]').forEach(b => { b.onclick = () => {
+    socket.emit('duel:ballot', { k: +b.dataset.vote }); beep(700, 0.06);
+    a.querySelectorAll('[data-vote]').forEach(x => { x.disabled = true; });
+    b.textContent = 'Ton vote'; b.closest('.entry').classList.add('picked');
+  }; });
+}
 function onSubbed(m) { if (D && m.r === D.r) stat(m.i, `${tag(who(m.i))} a répondu`, 'ok'); }
 function onEvent(m) { if (D && m.r === D.r && CG[D.g.id].event) CG[D.g.id].event(m); }
 function onTug(rope) { if (D && CG[D.g.id].tug) CG[D.g.id].tug(rope); }
@@ -422,6 +459,8 @@ socket.on('duel:subbed', m => { if (D && !D.eng) onSubbed(m); });
 socket.on('duel:event', m => { if (D && !D.eng) onEvent(m); });
 socket.on('duel:tug', m => { if (D && !D.eng) onTug(m.rope); });
 socket.on('duel:round', m => { if (D && !D.eng) onRound(m); });
+socket.on('duel:vote', m => { if (D && !D.eng) onVote(m); });
+socket.on('duel:voted', m => { if (D && !D.eng && m.r === D.r) { const e = $('#vn'); if (e) e.textContent = plural(m.n, 'vote'); } });
 addEventListener('keydown', e => {
   if (D && D.key && !e.repeat && !e.target.matches('input,textarea')) { if (D.key(e)) e.preventDefault(); }
 });
@@ -438,6 +477,34 @@ function typed(a, head, hint) {
   i.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
 }
 const typedLines = info => [0, 1].map(k => (info.ok[k] ? `juste en ${f2(info.ms[k])}` : info.w[k] ? `« ${esc(info.w[k])} » (faux)` : 'pas de réponse'));
+
+
+// ----- Créatif : toile de dessin -----
+const PALETTE = ['#1b1236', '#ff4fa3', '#8b5cf6', '#14a37f', '#ffb02e', '#5b8cff', '#e5493a', '#ffffff'];
+const SIZES = [5, 12, 30];
+function sizeCanvas(cv) { const w = cv.getBoundingClientRect().width || 300; cv.width = cv.height = Math.round(w * Math.min(2, window.devicePixelRatio || 1)); }
+function paint(cv, strokes, blank = true) {
+  const ctx = cv.getContext('2d'), W = cv.width, k = W / 1000;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, W);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const st of strokes) {
+    const p = st.p; ctx.strokeStyle = PALETTE[st.c] || '#000'; ctx.lineWidth = SIZES[st.s] * k;
+    ctx.beginPath(); ctx.moveTo(p[0] * k, p[1] * k);
+    if (p.length === 2) ctx.lineTo(p[0] * k + 0.1, p[1] * k);
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] * k, p[i + 1] * k);
+    ctx.stroke();
+  }
+  if (blank && !strokes.length) { ctx.fillStyle = '#b3a8d8'; ctx.font = `700 ${Math.round(W / 16)}px Manrope,sans-serif`; ctx.textAlign = 'center'; ctx.fillText('(page blanche)', W / 2, W / 2); }
+}
+function countdown(id, sec, done) {
+  const end = now() + sec * 1000;
+  const tick = () => { const e = $('#' + id); if (!e) return; const r = Math.max(0, Math.ceil((end - now()) / 1000)); e.textContent = r + ' s'; e.style.color = r <= 10 ? 'var(--pink)' : ''; if (r <= 0) return done(); later(tick, 250); };
+  tick();
+}
+function entriesView(info, isDraw) {
+  return `<div class="entries">${[0, 1].map(k => `<div class="entry ${info.votes[k] >= info.votes[1 - k] ? 'top' : ''}"><div class="elabel">${esc(who(k).name)} : ${plural(info.votes[k], 'vote')}</div>
+    ${isDraw ? `<canvas class="canvas" data-a="${k}"></canvas>` : `<div class="punchcard" style="border-color:${who(k).color}">${info.entries[k] && info.entries[k].t ? esc(info.entries[k].t) : '<i>(rien écrit)</i>'}</div>`}</div>`).join('')}</div>`;
+}
 
 // Dé : 0 = face vide
 function dieSvg(v) {
@@ -706,6 +773,80 @@ const CG = {
   },
   math: quizC, odd: quizC, stroop: quizC,
   glance: quizC,
+  draw: {
+    prompt(a, p) {
+      if (!mine()) {
+        a.innerHTML = `<p class="hint">Le sujet</p><div class="punchq">${esc(p.word)}</div><div class="big">Les artistes dessinent…</div><p class="hint">Les dessins restent anonymes jusqu'au vote · <span class="timer" id="dtm">${p.sec} s</span></p>`;
+        countdown('dtm', p.sec, () => {});
+        return;
+      }
+      let col = 0, sz = 1, cur = null, count = 0;
+      const strokes = [];
+      a.innerHTML = `<p class="hint">Dessine : <b class="hot">${esc(p.word)}</b></p>
+        <canvas class="canvas" id="cv" aria-label="Zone de dessin"></canvas>
+        <div class="tools">${PALETTE.map((c, k) => `<button class="swatch" data-col="${k}" style="--s:${c}" aria-label="Couleur ${k + 1}${k === 7 ? ' (gomme)' : ''}" aria-pressed="${k === col}"></button>`).join('')}
+          <span class="sep"></span>${SIZES.map((v, k) => `<button class="size" data-sz="${k}" aria-pressed="${k === sz}" aria-label="Taille ${k + 1}"><i style="width:${6 + k * 6}px;height:${6 + k * 6}px"></i></button>`).join('')}
+          <span class="sep"></span><button class="ghost tsm" id="dun">Annuler</button><button class="ghost tsm" id="dcl">Effacer</button></div>
+        <div class="row" style="justify-content:center"><span class="timer" id="dtm">${p.sec} s</span><button class="go sm" id="dfin" style="width:auto;margin:0;padding:10px 22px">J'ai fini</button></div>`;
+      const cv = $('#cv'); sizeCanvas(cv); paint(cv, strokes, false);
+      const ctx = cv.getContext('2d');
+      const pos = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1000), Math.round((e.clientY - r.top) / r.height * 1000)].map(v => Math.min(1000, Math.max(0, v))); };
+      const seg = (x1, y1, x2, y2) => { const k = cv.width / 1000; ctx.strokeStyle = PALETTE[col]; ctx.lineWidth = SIZES[sz] * k; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x1 * k, y1 * k); ctx.lineTo(x2 * k + (x1 === x2 && y1 === y2 ? 0.1 : 0), y2 * k); ctx.stroke(); };
+      cv.onpointerdown = e => {
+        if (D.sent || strokes.length >= 400) return;
+        e.preventDefault(); cv.setPointerCapture(e.pointerId);
+        const [x, y] = pos(e); cur = { c: col, s: sz, p: [x, y] }; strokes.push(cur); count++; seg(x, y, x, y);
+      };
+      cv.onpointermove = e => {
+        if (!cur || count > 13500) return;
+        const [x, y] = pos(e), n = cur.p.length, lx = cur.p[n - 2], ly = cur.p[n - 1];
+        if (Math.hypot(x - lx, y - ly) < 4) return;
+        cur.p.push(x, y); count++; seg(lx, ly, x, y);
+      };
+      cv.onpointerup = cv.onpointercancel = () => { cur = null; };
+      a.querySelectorAll('[data-col]').forEach(b => { b.onclick = () => { col = +b.dataset.col; a.querySelectorAll('[data-col]').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
+      a.querySelectorAll('[data-sz]').forEach(b => { b.onclick = () => { sz = +b.dataset.sz; a.querySelectorAll('[data-sz]').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
+      $('#dun').onclick = () => { strokes.pop(); paint(cv, strokes, false); };
+      $('#dcl').onclick = () => { strokes.length = 0; paint(cv, strokes, false); };
+      const send = () => {
+        if (D.sent) return; cur = null; dsend({ strokes });
+        a.querySelectorAll('.tools button, #dfin').forEach(b => { b.disabled = true; });
+        cv.onpointerdown = null; $('#dfin').textContent = 'Dessin envoyé';
+      };
+      $('#dfin').onclick = send;
+      countdown('dtm', p.sec, send);
+    },
+    round(a, info) {
+      a.innerHTML = `<p class="hint">Les artistes se révèlent</p>${entriesView(info, true)}`;
+      requestAnimationFrame(() => a.querySelectorAll('canvas[data-a]').forEach(cv => { sizeCanvas(cv); paint(cv, (info.entries[+cv.dataset.a] || { strokes: [] }).strokes); }));
+      return info.votes.map(v => plural(v, 'vote'));
+    },
+  },
+  punch: {
+    prompt(a, p) {
+      const q = esc(p.text).replace('___', '<span class="blank">______</span>');
+      if (!mine()) {
+        a.innerHTML = `<div class="punchq">${q}</div><div class="big">Les deux cherchent la meilleure chute…</div><p class="hint">Réponses anonymes jusqu'au vote · <span class="timer" id="ptm">${p.sec} s</span></p>`;
+        countdown('ptm', p.sec, () => {});
+        return;
+      }
+      a.innerHTML = `<p class="hint">Complète la phrase, fais rire le public</p><div class="punchq">${q}</div>
+        <textarea id="pin" class="punchin" maxlength="90" rows="2" placeholder="Ta réponse la plus drôle…" aria-label="Ta punchline"></textarea>
+        <div class="row" style="justify-content:center"><span class="timer" id="ptm">${p.sec} s</span><span class="hint" id="pc">0 / 90</span><button class="go sm" id="pok" style="width:auto;margin:0;padding:10px 22px">Envoyer</button></div>`;
+      const i = $('#pin');
+      const send = () => { if (D.sent) return; dsend({ t: i.value }); i.disabled = true; $('#pok').disabled = true; $('#pok').textContent = 'Envoyé'; };
+      i.focus();
+      i.addEventListener('input', () => { $('#pc').textContent = `${i.value.length} / 90`; });
+      i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (i.value.trim()) send(); } });
+      $('#pok').onclick = () => { if (i.value.trim()) send(); };
+      countdown('ptm', p.sec, send);
+    },
+    round(a, info) {
+      a.innerHTML = `<p class="hint">Les auteurs se révèlent</p>${entriesView(info, false)}`;
+      return info.votes.map(v => plural(v, 'vote'));
+    },
+  },
+
   aim: {
     prompt(a, p) {
       if (!mine()) { a.innerHTML = '<div class="big">Visée en cours…</div><p class="hint">8 cibles à toucher le plus vite possible</p>'; return; }
@@ -1049,7 +1190,7 @@ function renderFinal() {
 
 // ---------- atelier ----------
 const NOTES = 'gambleparty-avis';
-const NEW = ['aim', 'mole', 'type', 'dice', 'rps', 'penalty', 'nummem', 'chimp', 'anagram', 'stack', 'glance', 'center'];
+const NEW = ['draw', 'punch'];
 const VERDICTS = [['keep', 'À garder'], ['fix', 'À améliorer'], ['drop', 'À enlever']];
 function openAtelier() { stopDuel(); ui.view = 'atelier'; renderAtelier(); window.scrollTo(0, 0); }
 function closeAtelier() { stopDuel(); ui.view = null; if (S && ME) { lastKey = ''; render(); } else renderHome(); }

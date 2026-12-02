@@ -2,7 +2,7 @@
 
 Des duels éclair entre potes, chacun chez soi. Un joueur crée un salon et envoie le lien. À chaque manche, deux joueurs s'affrontent dans un mini-jeu pendant que les autres misent leurs jetons sur le vainqueur.
 
-## Les 24 mini-jeux
+## Les 26 mini-jeux
 
 | Famille | Jeux |
 |---|---|
@@ -10,6 +10,9 @@ Des duels éclair entre potes, chacun chez soi. Un joueur crée un salon et envo
 | Sang-froid | La Bombe, Le Grand Bluff, Le Dé maudit, Chifoumi, Tirs au but |
 | Cerveau | Calcul éclair, L'intrus, Couleur piège, Bug de mémoire, Mémoire des chiffres, Ordre des nombres, Anagramme |
 | Adresse | Le Chrono, Avion en papier, Tir à la cible, La Tour, Coup d'œil, Pile au centre |
+| Créatif | Duel de dessin, Punchline |
+
+Les jeux créatifs se départagent au vote : les deux créations sont montrées anonymement, les spectateurs votent, puis les auteurs sont révélés. Ils ne sont tirés que s'il y a au moins un spectateur.
 
 ## Modes
 
@@ -46,7 +49,7 @@ Sur l'offre gratuite, le serveur s'endort après 15 minutes sans visite : la pre
 | Fichier | Rôle |
 |---|---|
 | `server.js` | Salons, déroulé des manches, paris, équipes, attente des joueurs prêts, reconnexion |
-| `shared/games.js` | Les 24 mini-jeux : consignes, arbitrage, points, et le bot d'entraînement. Utilisé à la fois par le serveur et par le navigateur |
+| `shared/games.js` | Les 26 mini-jeux : consignes, arbitrage, points, et le bot d'entraînement. Utilisé à la fois par le serveur et par le navigateur |
 | `public/index.html` | Page unique |
 | `public/app.js` | Écrans, scènes animées des mini-jeux, atelier, moteur local contre le bot |
 | `public/style.css` | Le style (thème sombre violet) |
