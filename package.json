@@ -1,7 +1,7 @@
 {
-  "name": "duel-fiesta-online",
+  "name": "gamble-party",
   "version": "1.0.0",
-  "description": "Jeu de duels entre amis en ligne : deux joueurs s'affrontent, les autres parient.",
+  "description": "Gamble Party : duels en ligne entre potes, les autres misent sur le vainqueur.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
