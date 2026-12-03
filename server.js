@@ -10,10 +10,14 @@ const { Server } = require('socket.io');
 const { GAMES, CATS, catalog, decide, tally, rnd, pick, shuffle } = require('./shared/games');
 const images = require('./images');
 
+const compression = require('compression');
 const app = express();
+app.use(compression());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/shared', express.static(path.join(__dirname, 'shared')));
-app.use('/vendor/leaflet', express.static(path.join(__dirname, 'node_modules', 'leaflet', 'dist')));
+app.use('/vendor/leaflet', express.static(path.join(__dirname, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
+app.use('/vendor/topojson', express.static(path.join(__dirname, 'node_modules', 'topojson-client', 'dist'), { maxAge: '7d' }));
+app.use('/vendor/world', express.static(path.join(__dirname, 'node_modules', 'world-atlas'), { maxAge: '7d' }));
 // Images pour l'atelier et l'essai des règles (entraînement contre le bot)
 app.get('/api/prep/:id', async (req, res) => {
   const g = GAMES[req.params.id];
