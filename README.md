@@ -18,7 +18,7 @@ Les jeux créatifs se départagent au vote des spectateurs, sur des créations a
 ### Jeux d'images
 
 - **Où est-ce ?** utilise de vraies photos géolocalisées de Wikimedia Commons (licences libres), prises au hasard autour d'environ 85 lieux du monde. La réponse est la position de la photo elle-même. La carte est servie par Leaflet avec le fond sombre de CARTO.
-- **Zoom extrême, Image floue et Pixels** utilisent l'image principale d'articles Wikipédia (animaux, nourriture, monuments, objets ; liste `ITEMS` dans `images.js`). Les réponses tapées tolèrent les fautes de frappe.
+- **Zoom extrême, Image floue et Pixels** utilisent l'image principale d'articles Wikipédia sur des personnalités et des personnages connus : stars du ciné, de la musique et du sport, personnages de films, séries, dessins animés et jeux vidéo (liste `ITEMS` dans `images.js`, environ 160 sujets). Les réponses tapées tolèrent les fautes de frappe.
 - Le serveur télécharge les images dès que le jeu est tiré. S'il n'y arrive pas, il remplace le duel par un autre jeu au lieu de bloquer la partie.
 - Le crédit de chaque image (auteur et licence, ou article Wikipédia) s'affiche à la révélation.
 - Pour tester sans Internet : `GP_IMAGE_MOCK=1 npm start` génère des images factices.

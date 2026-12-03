@@ -206,9 +206,14 @@
     const words = normSp(w).split(' ').filter(Boolean);
     if (!words.length) return false;
     return (aliases || []).some(a => {
-      const x = normSp(a), n = x.split(' ').length, tol = x.length <= 5 ? 1 : 2;
+      // Fautes tolérées : aucune pour les mots très courts, une jusqu'à 6 lettres, deux au-delà.
+      // Si on tolère une faute, la première lettre doit être la bonne (sinon « Mario » validerait « Wario »).
+      const x = normSp(a), n = x.split(' ').length, tol = x.length <= 4 ? 0 : x.length <= 6 ? 1 : 2;
       // on compare l'alias à chaque groupe de mots consécutifs de la saisie (« la tour eifel » contient « tour eifel »)
-      for (let i = 0; i + n <= words.length; i++) if (lev(words.slice(i, i + n).join(' '), x) <= tol) return true;
+      for (let i = 0; i + n <= words.length; i++) {
+        const y = words.slice(i, i + n).join(' ');
+        if (y === x || (y[0] === x[0] && lev(y, x) <= tol)) return true;
+      }
       return false;
     });
   }
@@ -419,9 +424,9 @@
         return { delay: 8000 + rnd(15000), data: { lat, lon: priv.lon + d / (111 * Math.max(0.2, Math.cos(priv.lat * Math.PI / 180))) * Math.sin(t) } };
       },
     },
-    zoom: imageGuess('Zoom extrême', 'zoom', ['Une image très zoomée se dézoome petit à petit.', 'Tape ce que c\'est dès que tu le reconnais (animal, fruit, monument, objet), puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
-    blur: imageGuess('Image floue', 'blur', ['Une image très floue devient nette petit à petit.', 'Tape ce que c\'est dès que tu le reconnais, puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
-    pixel: imageGuess('Pixels', 'pixel', ['Une image en très gros pixels s\'affine petit à petit.', 'Tape ce que c\'est dès que tu le reconnais, puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
+    zoom: imageGuess('Zoom extrême', 'zoom', ['Une image très zoomée se dézoome petit à petit.', 'Tape qui c\'est dès que tu le reconnais (star, personnage de film, de dessin animé ou de jeu vidéo), puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
+    blur: imageGuess('Image floue', 'blur', ['Une image très floue devient nette petit à petit.', 'Tape qui c\'est dès que tu le reconnais, puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
+    pixel: imageGuess('Pixels', 'pixel', ['Une image en très gros pixels s\'affine petit à petit.', 'Tape qui c\'est dès que tu le reconnais, puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
     // ===== Pack rejouabilité =====
     quickdraw: {
       name: 'Dégaine !', cat: 'speed', target: 3, maxRounds: 7,
