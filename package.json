@@ -11,8 +11,11 @@
   },
   "license": "MIT",
   "dependencies": {
+    "compression": "^1.8.2",
     "express": "^4.22.3",
     "leaflet": "^1.9.4",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
   }
 }

@@ -55,10 +55,10 @@ async function itemImages() {
 // --- photos géolocalisées autour d'un lieu (Où est-ce ?) ---
 const BAD = /\b(map|plan|carte|logo|sign|panneau|diagram|coat of arms|blason|flag|drapeau|plaque|ticket|document|scan|screenshot|chart|poster|affiche|interior|museum|stamp)\b/i;
 const geoCache = new Map();
-async function geoPhotos([lat, lon]) {
-  const key = lat + ',' + lon;
+async function geoPhotos(place) {
+  const [lat, lon] = place, key = place + '';
   if (geoCache.has(key)) return geoCache.get(key);
-  const j = await getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=geosearch&ggscoord=${lat}%7C${lon}&ggsradius=10000&ggslimit=80&ggsnamespace=6&prop=imageinfo%7Ccoordinates&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280&iiextmetadatafilter=Artist%7CLicenseShortName`);
+  const j = await getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=geosearch&ggscoord=${lat}%7C${lon}&ggsradius=10000&ggslimit=60&ggsnamespace=6&prop=imageinfo%7Ccoordinates&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280&iiextmetadatafilter=Artist%7CLicenseShortName`);
   const out = [];
   for (const p of Object.values((j.query && j.query.pages) || {})) {
     const ii = p.imageinfo && p.imageinfo[0], co = p.coordinates && p.coordinates[0];
@@ -89,10 +89,12 @@ async function prepare(id, n) {
   let raw;
   if (MOCK) raw = mock(id, n);
   else if (id === 'geo') {
+    // Lieux déjà en stock d'abord, puis recherches en parallèle par paquets (et non plus une par une)
     raw = [];
-    for (const place of shuffle(PLACES)) {
-      if (raw.length >= n) break;
-      try { const list = await geoPhotos(place); if (list.length) raw.push(list[rnd(list.length)]); } catch (e) { /* lieu suivant */ }
+    const places = shuffle(PLACES).sort((a, b) => (geoCache.has(b + '') ? 1 : 0) - (geoCache.has(a + '') ? 1 : 0));
+    for (let i = 0; i < places.length && raw.length < n; i += 12) {
+      const lists = await Promise.allSettled(places.slice(i, i + 12).map(geoPhotos));
+      for (const r of lists) if (r.status === 'fulfilled' && r.value.length && raw.length < n) raw.push(r.value[rnd(r.value.length)]);
     }
   } else raw = shuffle(await itemImages()).slice(0, n);
   if (raw.length < n) throw new Error('Pas assez d\'images');
@@ -100,5 +102,17 @@ async function prepare(id, n) {
     ? { pub: { img: x.img, sec: 35 }, priv: { lat: x.lat, lon: x.lon, credit: x.credit, page: x.page } }
     : { pub: { img: x.img, fx: 0.25 + Math.random() * 0.5, fy: 0.25 + Math.random() * 0.5, dur: 18000 }, priv: { a: x.a, label: x.label, credit: x.credit || 'Wikipédia', page: x.page } }));
 }
+
+// Au démarrage, on prépare un stock de photos (4 recherches à la fois) pour que les parties démarrent vite
+async function warmUp() {
+  if (MOCK) return;
+  const t0 = Date.now(); let ok = 0;
+  const queue = shuffle(PLACES);
+  const worker = async () => { while (queue.length) { const p = queue.pop(); try { if ((await geoPhotos(p)).length) ok++; } catch (e) { /* on ignore */ } } };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  try { await itemImages(); } catch (e) { /* on ignore */ }
+  console.log(`Images prêtes : ${ok}/${PLACES.length} lieux, ${itemCache ? itemCache.length : 0} sujets (${Math.round((Date.now() - t0) / 1000)} s)`);
+}
+setTimeout(warmUp, 2000);
 
 module.exports = { prepare, MOCK };

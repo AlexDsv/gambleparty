@@ -255,6 +255,7 @@ function renderReveal() {
 const preloaded = new Set();
 function renderReady() {
   if (S.cur && S.cur.preload) S.cur.preload.forEach(u => { if (!preloaded.has(u)) { preloaded.add(u); new Image().src = u; } });
+  if (S.cur && S.cur.gameId === 'geo') worldData().catch(() => {});
   const box = $('#rdy'); if (!box) return;
   const c = S.cur, ready = c.ready || [], act = S.players.filter(p => p.connected);
   const nOk = act.filter(p => ready.includes(p.id)).length, meOk = ready.includes(ME.id), host = S.hostId === ME.id;
@@ -402,6 +403,7 @@ function localEngine(gid, onEnd) {
   function finish(w) { st = 'over'; if (onEnd) onEnd(w); }
   return {
     async start() {
+      if (gid === 'geo') worldData().catch(() => {});
       if (G.kind === 'image') {
         try { const res = await fetch(`/api/prep/${gid}?n=${G.maxRounds + 4}`); if (!res.ok) throw new Error(); prep = (await res.json()).rounds; }
         catch (e) { const a = arena(); if (a) a.innerHTML = '<div class="big">Images indisponibles</div><p class="hint">Le serveur n\'arrive pas à joindre Wikimedia pour le moment. Réessaie plus tard.</p>'; return; }
@@ -537,10 +539,29 @@ function leaflet() {
   });
   return leafletP;
 }
-function worldMap(el) {
-  const L = window.L;
-  const map = L.map(el, { worldCopyJump: true, minZoom: 1, maxZoom: 12 }).setView([25, 10], 1);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 12, attribution: '© OpenStreetMap © CARTO' }).addTo(map);
+// Carte du monde dessinée par le navigateur à partir des données libres Natural Earth
+// (servies par notre serveur) : aucune clé d'API, aucun service de tuiles externe.
+let worldP = null;
+function loadScript(src) { return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.append(sc); }); }
+function worldData() {
+  if (!worldP) worldP = Promise.all([leaflet(), window.topojson ? null : loadScript('/vendor/topojson/topojson-client.min.js'), fetch('/vendor/world/countries-50m.json').then(r => r.json())])
+    .then(([, , topo]) => {
+      const all = window.topojson.feature(topo, topo.objects.countries);
+      all.features = all.features.filter(f => f.id !== '010'); // sans l'Antarctique (déformée et inutile ici)
+      // Les contours qui traversent la ligne de changement de date (Russie, Fidji…) sautent de +180° à -180° :
+      // on « déroule » les longitudes pour éviter des traits horizontaux à travers toute la carte.
+      const unwrap = ring => { let off = 0; for (let i = 1; i < ring.length; i++) { const d = ring[i][0] + off - ring[i - 1][0]; if (d > 180) off -= 360; else if (d < -180) off += 360; ring[i] = [ring[i][0] + off, ring[i][1]]; } };
+      all.features.forEach(f => { const g = f.geometry; if (!g) return; (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).forEach(poly => poly.forEach(unwrap)); });
+      return { countries: all };
+    })
+    .catch(e => { worldP = null; throw e; });
+  return worldP;
+}
+async function worldMap(el) {
+  const [L, w] = await Promise.all([leaflet(), worldData()]);
+  const map = L.map(el, { minZoom: 1, maxZoom: 9, zoomSnap: 0.5, preferCanvas: true, maxBounds: [[-75, -220], [85, 220]], maxBoundsViscosity: 0.8, attributionControl: true }).setView([25, 10], 1.5);
+  L.geoJSON(w.countries, { interactive: false, style: { color: '#7d6bd6', weight: 0.7, fillColor: '#3b2c7e', fillOpacity: 1 } }).addTo(map);
+  map.attributionControl.setPrefix(false).addAttribution('Natural Earth');
   setTimeout(() => map.invalidateSize(), 50);
   return map;
 }
@@ -925,10 +946,12 @@ const CG = {
       let guess = null, marker = null;
       const send = () => { if (D.sent || !mine()) return; if (guess) dsend({ lat: guess.lat, lon: guess.lng }); else dsend({}); const b = $('#gok'); if (b) { b.disabled = true; b.textContent = 'Envoyé'; } };
       countdown('gtm', p.sec, send);
-      leaflet().then(L => {
-        if (!$('#gmap')) return;
+      const d0 = D;
+      worldMap($('#gmap')).then(map => {
+        const L = window.L;
+        if (D !== d0 || !$('#gmap')) { map.remove(); return; }
         if (D.map) { D.map.remove(); }
-        D.map = worldMap($('#gmap'));
+        D.map = map;
         if (!mine()) return;
         D.map.on('click', e => {
           if (D.sent) return;
@@ -942,9 +965,11 @@ const CG = {
     round(a, info) {
       if (D.map) { D.map.remove(); D.map = null; }
       a.innerHTML = `<div class="map" id="gres"></div>${credit(info)}`;
-      leaflet().then(L => {
-        if (!$('#gres')) return;
-        const map = worldMap($('#gres')); D.map = map;
+      const d0 = D;
+      worldMap($('#gres')).then(map => {
+        const L = window.L;
+        if (D !== d0 || !$('#gres')) { map.remove(); return; }
+        D.map = map;
         const truth = [info.lat, info.lon], pts = [truth];
         L.marker(truth, { icon: L.divIcon({ className: 'goal-pin', html: '★', iconSize: [30, 30] }) }).addTo(map);
         info.g.forEach((g, k) => { if (!g) return; pts.push(g); pin(L, g, who(k).color).addTo(map); L.polyline([g, truth], { color: who(k).color, weight: 3, dashArray: '6 8' }).addTo(map); });
