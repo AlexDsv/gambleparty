@@ -544,23 +544,65 @@ function leaflet() {
 let worldP = null;
 function loadScript(src) { return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.append(sc); }); }
 function worldData() {
-  if (!worldP) worldP = Promise.all([leaflet(), window.topojson ? null : loadScript('/vendor/topojson/topojson-client.min.js'), fetch('/vendor/world/countries-50m.json').then(r => r.json())])
-    .then(([, , topo]) => {
+  if (!worldP) worldP = Promise.all([leaflet(), window.topojson ? null : loadScript('/vendor/topojson/topojson-client.min.js'), fetch('/vendor/world/countries-50m.json').then(r => r.json()),
+    fetch('/countries-fr.json').then(r => r.json()).catch(() => ({}))])
+    .then(([, , topo, fr]) => {
       const all = window.topojson.feature(topo, topo.objects.countries);
       all.features = all.features.filter(f => f.id !== '010'); // sans l'Antarctique (déformée et inutile ici)
       // Les contours qui traversent la ligne de changement de date (Russie, Fidji…) sautent de +180° à -180° :
       // on « déroule » les longitudes pour éviter des traits horizontaux à travers toute la carte.
       const unwrap = ring => { let off = 0; for (let i = 1; i < ring.length; i++) { const d = ring[i][0] + off - ring[i - 1][0]; if (d > 180) off -= 360; else if (d < -180) off += 360; ring[i] = [ring[i][0] + off, ring[i][1]]; } };
       all.features.forEach(f => { const g = f.geometry; if (!g) return; (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).forEach(poly => poly.forEach(unwrap)); });
-      return { countries: all };
+      // Noms des pays en français, placés au centre du plus grand morceau de chaque pays
+      const labels = [];
+      all.features.forEach(f => {
+        const g = f.geometry, name = fr[f.properties.name]; if (!g || !name) return;
+        let best = null, bestA = 0;
+        (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).forEach(poly => { const c = ringCenter(poly[0]); if (c.a > bestA) { bestA = c.a; best = c; } });
+        if (!best) return;
+        const fix = LABEL_POS[name], lon = ((best.lon + 540) % 360) - 180;
+        // plus le pays est grand, plus son nom apparaît tôt quand on zoome
+        labels.push({ name, area: bestA, lat: fix ? fix[0] : best.lat, lon: fix ? fix[1] : lon, zoom: bestA > 150 ? 1 : bestA > 25 ? 2.5 : bestA > 4 ? 3.5 : bestA > 0.8 ? 4.5 : 5.5 });
+      });
+      labels.sort((x, y) => y.area - x.area); // les grands pays d'abord : ils sont prioritaires quand deux noms se chevauchent
+      return { countries: all, labels };
     })
     .catch(e => { worldP = null; throw e; });
   return worldP;
+}
+// Quelques pays dont le centre calculé tombe mal (forme très étirée ou à cheval sur la ligne de changement de date)
+const LABEL_POS = { Russie: [62, 95], 'États-Unis': [39, -98], Canada: [58, -105], Norvège: [62, 9.5], Croatie: [45.6, 15.9], Vietnam: [14.5, 108.3], Indonésie: [-2, 114], Japon: [36.5, 138.5], Chili: [-30, -70.5], Malaisie: [3.8, 102.2], Italie: [42.6, 12.7] };
+// Centre (barycentre de surface) d'un contour, et sa surface en « degrés² » corrigée de la latitude
+function ringCenter(r) {
+  let a = 0, x = 0, y = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const k = r[j][0] * r[i][1] - r[i][0] * r[j][1]; a += k; x += (r[j][0] + r[i][0]) * k; y += (r[j][1] + r[i][1]) * k; }
+  if (!a) return { a: 0 };
+  const lat = y / (3 * a), lon = x / (3 * a);
+  return { a: Math.abs(a / 2) * Math.cos(lat * Math.PI / 180), lat, lon };
+}
+function countryLabels(L, map, labels) {
+  map.createPane('labels').style.zIndex = 450;
+  const marks = labels.map(l => ({ z: l.zoom, w: l.name.length * 6.4 + 6, m: L.marker([l.lat, l.lon], { pane: 'labels', interactive: false, keyboard: false, icon: L.divIcon({ className: 'cty', html: `<span>${esc(l.name)}</span>`, iconSize: [0, 0] }) }) }));
+  // À chaque zoom : on affiche les noms autorisés à ce niveau, sauf ceux qui chevaucheraient un nom déjà placé
+  const show = () => {
+    const z = map.getZoom(), placed = [];
+    marks.forEach(({ z: min, w, m }) => {
+      let on = z >= min;
+      if (on) {
+        const p = map.latLngToLayerPoint(m.getLatLng()), b = [p.x - w / 2, p.y - 8, p.x + w / 2, p.y + 8];
+        on = !placed.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+        if (on) placed.push(b);
+      }
+      if (on && !map.hasLayer(m)) m.addTo(map); else if (!on && map.hasLayer(m)) m.remove();
+    });
+  };
+  map.on('zoomend', show); show();
 }
 async function worldMap(el) {
   const [L, w] = await Promise.all([leaflet(), worldData()]);
   const map = L.map(el, { minZoom: 1, maxZoom: 9, zoomSnap: 0.5, preferCanvas: true, maxBounds: [[-75, -220], [85, 220]], maxBoundsViscosity: 0.8, attributionControl: true }).setView([25, 10], 1.5);
   L.geoJSON(w.countries, { interactive: false, style: { color: '#7d6bd6', weight: 0.7, fillColor: '#3b2c7e', fillOpacity: 1 } }).addTo(map);
+  countryLabels(L, map, w.labels);
   map.attributionControl.setPrefix(false).addAttribution('Natural Earth');
   setTimeout(() => map.invalidateSize(), 50);
   return map;
