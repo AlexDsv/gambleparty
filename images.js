@@ -2,7 +2,8 @@
 // - Où est-ce ? : vraies photos géolocalisées de Wikimedia Commons (licences libres),
 //   prises au hasard autour d'un lieu de la liste PLACES. La bonne réponse est la
 //   position de la photo elle-même, pas celle du lieu de départ.
-// - Zoom, Flou, Pixels : image principale d'articles de Wikipédia (sujets de ITEMS).
+// - Zoom, Flou, Pixels : image principale d'articles de Wikipédia sur des personnalités et
+//   des personnages connus (films, séries, dessins animés, jeux vidéo) : voir ITEMS.
 // Avec la variable d'environnement GP_IMAGE_MOCK=1, des images factices sont générées
 // (utile pour tester sans accès à Internet).
 
@@ -14,12 +15,174 @@ const MOCK = process.env.GP_IMAGE_MOCK === '1';
 // Lieux de départ (latitude, longitude) : villes et sites variés sur tous les continents
 const PLACES = [[48.8566, 2.3522], [45.764, 4.8357], [43.2965, 5.3698], [44.8378, -0.5792], [48.5734, 7.7521], [45.8992, 6.1294], [48.636, -1.5115], [45.9237, 6.8694], [43.7102, 7.262], [41.9192, 8.7386], [51.5074, -0.1278], [55.9533, -3.1883], [53.3498, -6.2603], [52.3676, 4.9041], [50.8503, 4.3517], [52.52, 13.405], [48.1351, 11.582], [48.2082, 16.3738], [50.0755, 14.4378], [47.4979, 19.0402], [50.0647, 19.945], [41.9028, 12.4964], [45.4408, 12.3155], [43.7696, 11.2558], [40.8518, 14.2681], [41.3874, 2.1686], [40.4168, -3.7038], [37.3891, -5.9845], [38.7223, -9.1393], [41.1579, -8.6291], [37.9838, 23.7275], [36.3932, 25.4615], [41.0082, 28.9784], [64.1466, -21.9426], [59.9139, 10.7522], [60.3913, 5.3221], [59.3293, 18.0686], [60.1699, 24.9384], [55.7558, 37.6173], [42.6507, 18.0944], [46.0207, 7.7491], [47.5622, 13.6493], [31.6295, -7.9811], [35.1714, -5.2697], [30.0444, 31.2357], [-33.9249, 18.4241], [-1.2921, 36.8219], [-6.1659, 39.2026], [14.7167, -17.4677], [25.2048, 55.2708], [31.7683, 35.2137], [19.076, 72.8777], [26.9124, 75.7873], [27.7172, 85.324], [13.7563, 100.5018], [21.0278, 105.8342], [1.3521, 103.8198], [-8.5069, 115.2625], [22.3193, 114.1694], [31.2304, 121.4737], [39.9042, 116.4074], [37.5665, 126.978], [35.6762, 139.6503], [35.0116, 135.7681], [-33.8688, 151.2093], [-37.8136, 144.9631], [-45.0312, 168.6626], [-36.8485, 174.7633], [40.7128, -74.006], [37.7749, -122.4194], [34.0522, -118.2437], [36.1699, -115.1398], [41.8781, -87.6298], [29.9511, -90.0715], [25.7617, -80.1918], [45.5017, -73.5673], [46.8139, -71.208], [49.2827, -123.1207], [51.1784, -115.5708], [19.4326, -99.1332], [23.1136, -82.3666], [-13.532, -71.9675], [-22.9068, -43.1729], [-34.6037, -58.3816], [-33.4489, -70.6693], [-33.0472, -71.6127], [-54.8019, -68.303], [61.2181, -149.9003], [21.3069, -157.8583]];
 
-// Sujets à deviner : [titre de l'article Wikipédia en anglais, réponse affichée, réponses acceptées]
+// Sujets à deviner (pop culture) : [titre de l'article Wikipédia en anglais, réponse affichée, réponses acceptées]
+// L'image utilisée est l'image principale de l'article (photo pour les personnalités, visuel officiel pour les personnages).
 const ITEMS = [
-  ['Giraffe', 'Girafe', ['girafe']], ['Zebra', 'Zèbre', ['zebre']], ['Koala', 'Koala', ['koala']], ['Flamingo', 'Flamant rose', ['flamant rose', 'flamant']], ['Octopus', 'Pieuvre', ['pieuvre', 'poulpe']], ['Hedgehog', 'Hérisson', ['herisson']], ['Red panda', 'Panda roux', ['panda roux']], ['Toucan', 'Toucan', ['toucan']], ['Chameleon', 'Caméléon', ['cameleon']], ['Axolotl', 'Axolotl', ['axolotl']], ['Peafowl', 'Paon', ['paon']], ['Sloth', 'Paresseux', ['paresseux']], ['Kangaroo', 'Kangourou', ['kangourou']], ['Hippopotamus', 'Hippopotame', ['hippopotame', 'hippo']], ['Jellyfish', 'Méduse', ['meduse']], ['Seahorse', 'Hippocampe', ['hippocampe']], ['Polar bear', 'Ours polaire', ['ours polaire', 'ours blanc']], ['Giant panda', 'Panda', ['panda', 'panda geant']], ['Lion', 'Lion', ['lion']], ['Tiger', 'Tigre', ['tigre']], ['Llama', 'Lama', ['lama']], ['Raccoon', 'Raton laveur', ['raton laveur']], ['Coccinellidae', 'Coccinelle', ['coccinelle']], ['Western honey bee', 'Abeille', ['abeille']], ['Ostrich', 'Autruche', ['autruche']], ['Walrus', 'Morse', ['morse']], ['Platypus', 'Ornithorynque', ['ornithorynque']], ['Meerkat', 'Suricate', ['suricate']], ['Hummingbird', 'Colibri', ['colibri', 'oiseau mouche']], ['Alpaca', 'Alpaga', ['alpaga']], ['Capybara', 'Capybara', ['capybara']], ['Starfish', 'Étoile de mer', ['etoile de mer']],
-  ['Pineapple', 'Ananas', ['ananas']], ['Strawberry', 'Fraise', ['fraise']], ['Watermelon', 'Pastèque', ['pasteque']], ['Avocado', 'Avocat', ['avocat']], ['Croissant', 'Croissant', ['croissant']], ['Broccoli', 'Brocoli', ['brocoli']], ['Pumpkin', 'Citrouille', ['citrouille', 'potiron']], ['Lemon', 'Citron', ['citron']], ['Pomegranate', 'Grenade', ['grenade']], ['Kiwifruit', 'Kiwi', ['kiwi']], ['Macaron', 'Macaron', ['macaron']], ['Pretzel', 'Bretzel', ['bretzel']], ['Artichoke', 'Artichaut', ['artichaut']], ['Coconut', 'Noix de coco', ['noix de coco', 'coco']], ['Pitaya', 'Fruit du dragon', ['fruit du dragon', 'pitaya']],
-  ['Eiffel Tower', 'Tour Eiffel', ['tour eiffel', 'eiffel']], ['Statue of Liberty', 'Statue de la Liberté', ['statue de la liberte', 'statue liberte']], ['Big Ben', 'Big Ben', ['big ben']], ['Colosseum', 'Colisée', ['colisee']], ['Taj Mahal', 'Taj Mahal', ['taj mahal']], ['Sydney Opera House', 'Opéra de Sydney', ['opera de sydney', 'opera sydney']], ['Leaning Tower of Pisa', 'Tour de Pise', ['tour de pise', 'pise']], ['Golden Gate Bridge', 'Golden Gate', ['golden gate']], ['Stonehenge', 'Stonehenge', ['stonehenge']], ['Great Sphinx of Giza', 'Sphinx de Gizeh', ['sphinx']], ['Arc de Triomphe', 'Arc de triomphe', ['arc de triomphe']], ['Sagrada Família', 'Sagrada Família', ['sagrada familia']], ['Mont-Saint-Michel', 'Mont-Saint-Michel', ['mont saint michel']], ['Moai', 'Moaï', ['moai']], ['Burj Khalifa', 'Burj Khalifa', ['burj khalifa']], ['Tower Bridge', 'Tower Bridge', ['tower bridge']], ['Neuschwanstein Castle', 'Château de Neuschwanstein', ['neuschwanstein']], ['Machu Picchu', 'Machu Picchu', ['machu picchu']], ['Atomium', 'Atomium', ['atomium']], ['Brandenburg Gate', 'Porte de Brandebourg', ['porte de brandebourg', 'brandebourg']], ['Mount Fuji', 'Mont Fuji', ['mont fuji', 'fuji']], ['Niagara Falls', 'Chutes du Niagara', ['chutes du niagara', 'niagara']], ['Grand Canyon', 'Grand Canyon', ['grand canyon']], ['Matterhorn', 'Cervin', ['cervin', 'matterhorn']], ['Uluru', 'Uluru', ['uluru', 'ayers rock']],
-  ['Violin', 'Violon', ['violon']], ['Accordion', 'Accordéon', ['accordeon']], ['Typewriter', 'Machine à écrire', ['machine a ecrire']], ['Hot air balloon', 'Montgolfière', ['montgolfiere']], ['Saxophone', 'Saxophone', ['saxophone', 'saxo']], ['Lighthouse', 'Phare', ['phare']], ['Cuckoo clock', 'Horloge à coucou', ['coucou', 'horloge a coucou']], ['Hourglass', 'Sablier', ['sablier']], ['Telescope', 'Télescope', ['telescope']], ['Umbrella', 'Parapluie', ['parapluie']],
+  // Personnalités (ciné, musique, sport…)
+  ['Leonardo DiCaprio', 'Leonardo DiCaprio', ['dicaprio', 'leonardo dicaprio', 'leo dicaprio']],
+  ['Brad Pitt', 'Brad Pitt', ['brad pitt', 'pitt']],
+  ['Tom Cruise', 'Tom Cruise', ['tom cruise', 'cruise']],
+  ['Johnny Depp', 'Johnny Depp', ['johnny depp', 'depp']],
+  ['Keanu Reeves', 'Keanu Reeves', ['keanu reeves', 'keanu']],
+  ['Will Smith', 'Will Smith', ['will smith']],
+  ['Dwayne Johnson', 'Dwayne Johnson', ['dwayne johnson', 'the rock']],
+  ['Arnold Schwarzenegger', 'Arnold Schwarzenegger', ['schwarzenegger', 'arnold', 'schwarzi']],
+  ['Jackie Chan', 'Jackie Chan', ['jackie chan']],
+  ['Morgan Freeman', 'Morgan Freeman', ['morgan freeman']],
+  ['Scarlett Johansson', 'Scarlett Johansson', ['scarlett johansson', 'johansson']],
+  ['Margot Robbie', 'Margot Robbie', ['margot robbie']],
+  ['Zendaya', 'Zendaya', ['zendaya']],
+  ['Timothée Chalamet', 'Timothée Chalamet', ['timothee chalamet', 'chalamet']],
+  ['Ryan Reynolds', 'Ryan Reynolds', ['ryan reynolds', 'reynolds']],
+  ['Ryan Gosling', 'Ryan Gosling', ['ryan gosling', 'gosling']],
+  ['Jim Carrey', 'Jim Carrey', ['jim carrey', 'carrey']],
+  ['Tom Hanks', 'Tom Hanks', ['tom hanks', 'hanks']],
+  ['Robert Downey Jr.', 'Robert Downey Jr.', ['robert downey', 'downey']],
+  ['Samuel L. Jackson', 'Samuel L. Jackson', ['samuel l jackson', 'samuel jackson']],
+  ['Omar Sy', 'Omar Sy', ['omar sy']],
+  ['Jean Dujardin', 'Jean Dujardin', ['jean dujardin', 'dujardin']],
+  ['Marion Cotillard', 'Marion Cotillard', ['marion cotillard', 'cotillard']],
+  ['Louis de Funès', 'Louis de Funès', ['louis de funes', 'de funes']],
+  ['Jean Reno', 'Jean Reno', ['jean reno']],
+  ['Charlie Chaplin', 'Charlie Chaplin', ['charlie chaplin', 'chaplin', 'charlot']],
+  ['Marilyn Monroe', 'Marilyn Monroe', ['marilyn monroe', 'marilyn']],
+  ['Albert Einstein', 'Albert Einstein', ['einstein', 'albert einstein']],
+  ['Beyoncé', 'Beyoncé', ['beyonce']],
+  ['Rihanna', 'Rihanna', ['rihanna']],
+  ['Taylor Swift', 'Taylor Swift', ['taylor swift']],
+  ['Lady Gaga', 'Lady Gaga', ['lady gaga']],
+  ['Michael Jackson', 'Michael Jackson', ['michael jackson']],
+  ['Freddie Mercury', 'Freddie Mercury', ['freddie mercury']],
+  ['Elvis Presley', 'Elvis Presley', ['elvis', 'elvis presley']],
+  ['Ed Sheeran', 'Ed Sheeran', ['ed sheeran', 'sheeran']],
+  ['Billie Eilish', 'Billie Eilish', ['billie eilish']],
+  ['Snoop Dogg', 'Snoop Dogg', ['snoop dogg']],
+  ['Eminem', 'Eminem', ['eminem']],
+  ['Stromae', 'Stromae', ['stromae']],
+  ['Aya Nakamura', 'Aya Nakamura', ['aya nakamura']],
+  ['Johnny Hallyday', 'Johnny Hallyday', ['johnny hallyday', 'hallyday']],
+  ['Daft Punk', 'Daft Punk', ['daft punk']],
+  ['Zinedine Zidane', 'Zinedine Zidane', ['zidane', 'zizou']],
+  ['Kylian Mbappé', 'Kylian Mbappé', ['mbappe']],
+  ['Lionel Messi', 'Lionel Messi', ['messi']],
+  ['Cristiano Ronaldo', 'Cristiano Ronaldo', ['ronaldo', 'cristiano', 'cr7']],
+  ['Usain Bolt', 'Usain Bolt', ['usain bolt', 'bolt']],
+  ['Serena Williams', 'Serena Williams', ['serena williams']],
+  ['Teddy Riner', 'Teddy Riner', ['teddy riner', 'riner']],
+  ['Tony Parker', 'Tony Parker', ['tony parker']],
+  ['LeBron James', 'LeBron James', ['lebron', 'lebron james']],
+  ['Michael Jordan', 'Michael Jordan', ['michael jordan', 'jordan']],
+  ['Elon Musk', 'Elon Musk', ['elon musk', 'musk']],
+  ['MrBeast', 'MrBeast', ['mrbeast', 'mr beast']],
+  ['Squeezie', 'Squeezie', ['squeezie']],
+  // Personnages de films, séries, BD, dessins animés
+  ['Darth Vader', 'Dark Vador', ['dark vador', 'vador', 'darth vader']],
+  ['Yoda', 'Yoda', ['yoda']],
+  ['Chewbacca', 'Chewbacca', ['chewbacca', 'chewie']],
+  ['R2-D2', 'R2-D2', ['r2d2', 'r2 d2']],
+  ['Shrek (character)', 'Shrek', ['shrek']],
+  ['Homer Simpson', 'Homer Simpson', ['homer', 'homer simpson']],
+  ['Bart Simpson', 'Bart Simpson', ['bart', 'bart simpson']],
+  ["SpongeBob SquarePants (character)", "Bob l'éponge", ["bob l eponge", "bob leponge", "spongebob"]],
+  ['Mickey Mouse', 'Mickey', ['mickey']],
+  ['Donald Duck', 'Donald', ['donald']],
+  ['Bugs Bunny', 'Bugs Bunny', ['bugs bunny']],
+  ['Batman', 'Batman', ['batman']],
+  ['Superman', 'Superman', ['superman']],
+  ['Spider-Man', 'Spider-Man', ['spiderman', 'spider man']],
+  ['Iron Man', 'Iron Man', ['iron man', 'ironman']],
+  ['Wolverine (character)', 'Wolverine', ['wolverine']],
+  ['Joker (character)', 'Joker', ['joker']],
+  ['Hulk', 'Hulk', ['hulk']],
+  ['Captain America', 'Captain America', ['captain america']],
+  ['Wonder Woman', 'Wonder Woman', ['wonder woman']],
+  ['Deadpool', 'Deadpool', ['deadpool']],
+  ['Thanos', 'Thanos', ['thanos']],
+  ['Goku', 'Son Goku', ['goku', 'son goku', 'sangoku']],
+  ['Naruto Uzumaki', 'Naruto', ['naruto']],
+  ['Monkey D. Luffy', 'Luffy', ['luffy', 'monkey d luffy']],
+  ['Gollum', 'Gollum', ['gollum']],
+  ['Gandalf', 'Gandalf', ['gandalf']],
+  ['Jack Sparrow', 'Jack Sparrow', ['jack sparrow']],
+  ['Indiana Jones (character)', 'Indiana Jones', ['indiana jones', 'indy']],
+  ['Terminator (character)', 'Terminator', ['terminator']],
+  ['E.T. the Extra-Terrestrial (character)', 'E.T.', ['et', 'e t']],
+  ['Elsa (Frozen)', 'Elsa', ['elsa', 'reine des neiges']],
+  ["Buzz Lightyear", "Buzz l'Éclair", ["buzz", "buzz l eclair", "buzz lightyear"]],
+  ['Sheriff Woody', 'Woody', ['woody']],
+  ['Minions (Despicable Me)', 'Minions', ['minion', 'minions']],
+  ['Scooby-Doo (character)', 'Scooby-Doo', ['scooby doo', 'scoubidou']],
+  ['Garfield (character)', 'Garfield', ['garfield']],
+  ['Snoopy', 'Snoopy', ['snoopy']],
+  ['Tintin (character)', 'Tintin', ['tintin']],
+  ['Asterix (character)', 'Astérix', ['asterix']],
+  ['Obelix', 'Obélix', ['obelix']],
+  ['Lucky Luke', 'Lucky Luke', ['lucky luke']],
+  ['Smurfs', 'Les Schtroumpfs', ['schtroumpf', 'schtroumpfs', 'smurf']],
+  ['Rick Sanchez', 'Rick (Rick et Morty)', ['rick', 'rick sanchez']],
+  ['Pink Panther (character)', 'La Panthère rose', ['panthere rose']],
+  ["Winnie-the-Pooh", "Winnie l'ourson", ["winnie", "winnie l ourson"]],
+  ['Stitch (Lilo & Stitch)', 'Stitch', ['stitch']],
+  ['Sherlock Holmes', 'Sherlock Holmes', ['sherlock', 'sherlock holmes']],
+  ['Godzilla', 'Godzilla', ['godzilla']],
+  ['King Kong', 'King Kong', ['king kong']],
+  ['Kermit the Frog', 'Kermit la grenouille', ['kermit']],
+  ['Cookie Monster', 'Macaron (Cookie Monster)', ['cookie monster', 'macaron']],
+  ['Grinch', 'Le Grinch', ['grinch']],
+  ['Wednesday Addams', 'Mercredi Addams', ['mercredi', 'wednesday', 'mercredi addams']],
+  ['Hello Kitty', 'Hello Kitty', ['hello kitty']],
+  ['Totoro', 'Totoro', ['totoro']],
+  ['Pingu', 'Pingu', ['pingu']],
+  ['Hermione Granger', 'Hermione', ['hermione', 'hermione granger']],
+  ['Harry Potter (character)', 'Harry Potter', ['harry potter', 'harry']],
+  ['Voldemort', 'Voldemort', ['voldemort']],
+  ['James Bond', 'James Bond', ['james bond', '007']],
+  ['Mr. Bean', 'Mr Bean', ['mr bean', 'bean']],
+  // Personnages de jeux vidéo
+  ['Mario', 'Mario', ['mario']],
+  ['Luigi', 'Luigi', ['luigi']],
+  ['Bowser', 'Bowser', ['bowser']],
+  ['Princess Peach', 'Princesse Peach', ['peach', 'princesse peach']],
+  ['Yoshi', 'Yoshi', ['yoshi']],
+  ['Donkey Kong (character)', 'Donkey Kong', ['donkey kong']],
+  ['Wario', 'Wario', ['wario']],
+  ['Link (The Legend of Zelda)', 'Link', ['link']],
+  ['Princess Zelda', 'Zelda', ['zelda']],
+  ['Pikachu', 'Pikachu', ['pikachu']],
+  ['Charizard', 'Dracaufeu', ['dracaufeu', 'charizard']],
+  ['Jigglypuff', 'Rondoudou', ['rondoudou', 'jigglypuff']],
+  ['Mewtwo', 'Mewtwo', ['mewtwo']],
+  ['Kirby (character)', 'Kirby', ['kirby']],
+  ['Sonic the Hedgehog (character)', 'Sonic', ['sonic']],
+  ['Pac-Man (character)', 'Pac-Man', ['pacman', 'pac man']],
+  ['Lara Croft', 'Lara Croft', ['lara croft', 'lara']],
+  ['Master Chief (Halo)', 'Master Chief', ['master chief']],
+  ['Kratos (God of War)', 'Kratos', ['kratos']],
+  ['Solid Snake', 'Solid Snake', ['solid snake', 'snake']],
+  ['Samus Aran', 'Samus', ['samus', 'samus aran']],
+  ['Crash Bandicoot (character)', 'Crash Bandicoot', ['crash', 'crash bandicoot']],
+  ['Spyro (character)', 'Spyro', ['spyro']],
+  ['Rayman (character)', 'Rayman', ['rayman']],
+  ['Cloud Strife', 'Cloud', ['cloud', 'cloud strife']],
+  ['Geralt of Rivia', 'Geralt de Riv', ['geralt', 'geralt de riv']],
+  ['Ezio Auditore da Firenze', 'Ezio', ['ezio', 'ezio auditore']],
+  ['Mega Man (character)', 'Mega Man', ['megaman', 'mega man']],
+  ['Steve (Minecraft)', 'Steve (Minecraft)', ['steve']],
+  ['Creeper (Minecraft)', 'Creeper', ['creeper']],
+  ['GLaDOS', 'GLaDOS', ['glados']],
+  ['Doomguy', 'Doomguy', ['doomguy', 'doom guy', 'doom slayer']],
+  ['Arthur Morgan', 'Arthur Morgan', ['arthur morgan']],
+  ['Sackboy', 'Sackboy', ['sackboy']],
+  ['Ryu (Street Fighter)', 'Ryu', ['ryu']],
+  ['Chun-Li', 'Chun-Li', ['chun li', 'chunli']],
+  ['Scorpion (Mortal Kombat)', 'Scorpion', ['scorpion']],
+  ['Lakitu', 'Lakitu', ['lakitu']],
+  ['Agent 47', 'Agent 47', ['agent 47', 'hitman']],
+  ['Professor Layton (character)', 'Professeur Layton', ['layton', 'professeur layton']],
+  ['Isabelle (Animal Crossing)', 'Marie (Animal Crossing)', ['marie', 'isabelle']],
+  ['Tom Nook', 'Tom Nook', ['tom nook', 'nook']],
+  ['Pyramid Head', 'Pyramid Head', ['pyramid head']],
+  ['Ellie (The Last of Us)', 'Ellie', ['ellie']],
 ];
 
 async function getJSON(url) {
@@ -39,7 +202,7 @@ async function itemImages() {
   const found = new Map();
   for (let i = 0; i < ITEMS.length; i += 45) {
     const titles = ITEMS.slice(i, i + 45).map(x => x[0]);
-    const j = await getJSON(`https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=thumbnail&pithumbsize=1024&redirects=1&titles=${encodeURIComponent(titles.join('|'))}`);
+    const j = await getJSON(`https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=thumbnail&pithumbsize=1024&pilicense=any&redirects=1&titles=${encodeURIComponent(titles.join('|'))}`);
     const back = new Map();
     for (const n of (j.query && j.query.normalized) || []) back.set(n.to, n.from);
     for (const n of (j.query && j.query.redirects) || []) back.set(n.to, back.get(n.from) || n.from);
@@ -48,6 +211,8 @@ async function itemImages() {
     }
   }
   itemCache = ITEMS.filter(x => found.has(x[0])).map(x => ({ ...found.get(x[0]), label: x[1], a: x[2] }));
+  const missing = ITEMS.filter(x => !found.has(x[0])).map(x => x[0]);
+  if (missing.length) console.log(`Images : pas d'image trouvée pour ${missing.length} sujet(s) : ${missing.join(', ')}`);
   itemAt = Date.now();
   return itemCache;
 }
