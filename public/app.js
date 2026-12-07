@@ -71,6 +71,16 @@ socket.on('state', st => {
 });
 socket.on('teampick', m => { if (S && m.round === S.round) { ui.teamPick = m.pid; if (S.phase === 'teampick' && !ui.view) renderTeamPick(); } });
 
+// Grand écran : pendant un duel (ou un essai dans l'atelier), la fenêtre de jeu s'élargit et le contenu
+// des mini-jeux grandit. --k = facteur d'agrandissement selon la place en largeur ET en hauteur (de 1 à 1,5).
+function fitScreen() {
+  const k = Math.max(1, Math.min(1.5, innerWidth / 900, innerHeight / 760));
+  document.documentElement.style.setProperty('--k', k.toFixed(3));
+}
+fitScreen();
+addEventListener('resize', fitScreen);
+new MutationObserver(() => document.body.classList.toggle('wide', !!app.querySelector('.arena'))).observe(app, { childList: true, subtree: true });
+
 function render(prev) {
   if (ui.view === 'atelier') return renderAtelier();
   if (ui.view) return;
@@ -663,7 +673,7 @@ const imageGameC = fx => ({
 });
 
 // ----- Pack rejouabilité : aides de dessin -----
-const flagSvg = f => `<svg class="scene" viewBox="0 0 300 200" style="max-width:300px;border-radius:12px;box-shadow:0 12px 30px #0008" role="img" aria-label="Drapeau">${f.cols.map((c, k) => (f.dir === 'v' ? `<rect x="${k * 300 / f.cols.length}" y="0" width="${300 / f.cols.length + 1}" height="200" fill="${c}"/>` : `<rect x="0" y="${k * 200 / f.cols.length}" width="300" height="${200 / f.cols.length + 1}" fill="${c}"/>`)).join('')}</svg>`;
+const flagSvg = f => `<svg class="scene" viewBox="0 0 300 200" style="max-width:calc(300px*var(--k));border-radius:12px;box-shadow:0 12px 30px #0008" role="img" aria-label="Drapeau">${f.cols.map((c, k) => (f.dir === 'v' ? `<rect x="${k * 300 / f.cols.length}" y="0" width="${300 / f.cols.length + 1}" height="200" fill="${c}"/>` : `<rect x="0" y="${k * 200 / f.cols.length}" width="300" height="${200 / f.cols.length + 1}" fill="${c}"/>`)).join('')}</svg>`;
 const SHAPES = ['●', '▲', '■', '◆', '★', '✚'], SHCOL = ['#ff4fa3', '#3ff0c3', '#ffc94d', '#5b8cff'];
 const sym = v => `<span style="color:${SHCOL[Math.floor(v / 6)]}">${SHAPES[v % 6]}</span>`;
 const ARROWS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'], ARROW_LABEL = ['Haut', 'Droite', 'Bas', 'Gauche'];
@@ -677,7 +687,7 @@ function strokeCanvas(cv, pts, color, clear) {
   ctx.beginPath(); ctx.moveTo(pts[0] * k, pts[1] * k); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i] * k, pts[i + 1] * k); ctx.stroke(); ctx.shadowBlur = 0;
 }
 function numberInput(a, label, onSend) {
-  a.insertAdjacentHTML('beforeend', `<div class="row" style="justify-content:center"><input class="typebox" id="nv" inputmode="decimal" autocomplete="off" aria-label="${label}" style="max-width:220px"><button class="go sm" id="nvok" style="width:auto;margin:0;padding:10px 22px">Valider</button></div>`);
+  a.insertAdjacentHTML('beforeend', `<div class="row" style="justify-content:center"><input class="typebox" id="nv" inputmode="decimal" autocomplete="off" aria-label="${label}" style="max-width:calc(220px*var(--k))"><button class="go sm" id="nvok" style="width:auto;margin:0;padding:10px 22px">Valider</button></div>`);
   const i = $('#nv'), send = () => { if (D.sent || !i.value.trim()) return; onSend(i.value); i.disabled = true; $('#nvok').disabled = true; };
   i.focus(); i.addEventListener('keydown', e => { if (e.key === 'Enter') send(); }); $('#nvok').onclick = send;
 }
@@ -724,7 +734,7 @@ function goalSvg() {
   const net = [];
   for (let x = 50; x < 350; x += 20) net.push(`<line x1="${x}" y1="34" x2="${x}" y2="178" stroke="#ffffff14"/>`);
   for (let y = 44; y < 180; y += 18) net.push(`<line x1="44" y1="${y}" x2="356" y2="${y}" stroke="#ffffff14"/>`);
-  return `<svg class="scene" viewBox="0 0 400 240" style="max-width:520px" role="img" aria-label="Cage de but">
+  return `<svg class="scene" viewBox="0 0 400 240" style="max-width:calc(520px*var(--k))" role="img" aria-label="Cage de but">
     <rect x="0" y="180" width="400" height="60" rx="10" fill="#0f3b2e"/>${net.join('')}
     <line x1="146" y1="34" x2="146" y2="180" stroke="#ffffff22" stroke-dasharray="5 6"/><line x1="254" y1="34" x2="254" y2="180" stroke="#ffffff22" stroke-dasharray="5 6"/>
     <path d="M40 180 V30 H360 V180" fill="none" stroke="#f1ecff" stroke-width="7" stroke-linejoin="round"/>
@@ -735,7 +745,7 @@ function goalSvg() {
 function towerSvg(blocks, moving, k, color) {
   const H = 22, base = 330, top = Math.max(0, (blocks.length + 1) - 12) * (H + 2);
   const rect = (b, i, extra = '') => `<rect x="${20 + b.x * 260}" y="${base - i * (H + 2) + top}" width="${Math.max(1, b.w * 260)}" height="${H}" rx="5" fill="${color || `hsl(${255 + i * 9} 85% ${60 + (i % 2) * 6}%)`}" ${extra}/>`;
-  return `<svg class="scene" viewBox="0 0 300 370" style="max-width:300px" role="img" aria-label="Tour de blocs">
+  return `<svg class="scene" viewBox="0 0 300 370" style="max-width:calc(300px*var(--k))" role="img" aria-label="Tour de blocs">
     <rect x="10" y="${base + H + top}" width="280" height="14" rx="4" fill="#342a5e"/>
     ${blocks.map((b, i) => rect(b, i)).join('')}
     ${moving ? rect(moving, k, moving.fall ? 'opacity=".35" transform="translate(0 30) rotate(8 150 200)"' : 'style="filter:drop-shadow(0 0 10px #ff4fa3)"') : ''}</svg>`;
@@ -745,7 +755,7 @@ const reactLine = v => (v === 'foul' ? 'faux départ' : v == null ? 'pas de rép
 const SUITS = [['●', '#ff4fa3'], ['▲', '#3ff0c3'], ['■', '#ffc94d'], ['◆', '#5b8cff']];
 
 // Feu tricolore
-const lightSvg = on => `<svg class="scene" viewBox="0 0 360 140" style="max-width:380px" role="img" aria-label="Feu ${on === 'g' ? 'vert' : 'rouge'}">
+const lightSvg = on => `<svg class="scene" viewBox="0 0 360 140" style="max-width:calc(380px*var(--k))" role="img" aria-label="Feu ${on === 'g' ? 'vert' : 'rouge'}">
   <rect x="14" y="18" width="332" height="104" rx="52" fill="#0a0618" stroke="#8b5cf6" stroke-width="3"/>
   ${[['#ff5a6e', 92, 'r'], ['#ffc94d', 180, 'o'], ['#3ff0c3', 268, 'g']].map(([c, x, k]) => `<circle cx="${x}" cy="70" r="36" fill="${c}" opacity="${on === k ? 1 : 0.13}" style="${on === k ? `filter:drop-shadow(0 0 18px ${c})` : ''}"/>`).join('')}</svg>`;
 
@@ -786,7 +796,7 @@ function dialSvg(T, hands) {
   const ticks = [];
   for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2, big = k % 2 === 0, r1 = big ? 78 : 86; ticks.push(`<line x1="${Math.sin(a) * r1}" y1="${-Math.cos(a) * r1}" x2="${Math.sin(a) * 94}" y2="${-Math.cos(a) * 94}" stroke="#e8e2ff" stroke-width="${big ? 4 : 2}"/>`); if (big) ticks.push(`<text x="${Math.sin(a) * 64}" y="${-Math.cos(a) * 64 + 6}" text-anchor="middle" font-size="16" font-weight="700" fill="#b3a8d8">${k / 2}</text>`); }
   const ta = T / 10 * 360;
-  return `<svg class="scene" viewBox="-110 -125 220 235" style="max-width:280px" role="img" aria-label="Chronomètre">
+  return `<svg class="scene" viewBox="-110 -125 220 235" style="max-width:calc(280px*var(--k))" role="img" aria-label="Chronomètre">
     <rect x="-14" y="-124" width="28" height="18" rx="4" fill="#8b5cf6"/>
     <circle r="104" fill="#120a2a" stroke="#8b5cf6" stroke-width="8" style="filter:drop-shadow(0 0 14px #8b5cf6)"/>${ticks.join('')}
     <path d="M0 0 L ${Math.sin((ta - 4) * Math.PI / 180) * 100} ${-Math.cos((ta - 4) * Math.PI / 180) * 100} A 100 100 0 0 1 ${Math.sin((ta + 4) * Math.PI / 180) * 100} ${-Math.cos((ta + 4) * Math.PI / 180) * 100} Z" fill="#3ff0c3" opacity=".8"/>
@@ -834,7 +844,7 @@ function flyPlane(pw, ang, color, done) {
 }
 
 // Cible
-const targetSvg = `<svg class="scene" viewBox="-110 -110 220 220" style="max-width:340px" id="tg" role="img" aria-label="Cible">
+const targetSvg = `<svg class="scene" viewBox="-110 -110 220 220" style="max-width:calc(340px*var(--k))" id="tg" role="img" aria-label="Cible">
   ${[[100, '#1b1236'], [80, '#8b5cf6'], [60, '#1b1236'], [40, '#ff4fa3'], [20, '#1b1236']].map(([r, c]) => `<circle r="${r}" fill="${c}" stroke="#ffffff22"/>`).join('')}<circle r="7" fill="#ffc94d" style="filter:drop-shadow(0 0 6px #ffc94d)"/>
   <line x1="-104" y1="0" x2="104" y2="0" stroke="#ffffff1f"/><line x1="0" y1="-104" x2="0" y2="104" stroke="#ffffff1f"/>
   <g id="shots"></g>
@@ -849,7 +859,7 @@ const quizC = {
   prompt(a, p) {
     const id = D.g.id, n = p.opts.length;
     const q = id === 'stroop' ? `<div class="q" style="color:${esc(p.q.color)};background:#120a2a;border:1px solid #ffffff22">${esc(p.q.word)}</div>`
-      : id === 'glance' ? `<svg class="scene" id="dots" viewBox="0 0 100 60" style="max-width:440px;background:#ffffff08;border-radius:16px">${p.q.dots.map(([x, y]) => `<circle cx="${x * 100}" cy="${y * 60}" r="1.9" fill="#3ff0c3"/>`).join('')}</svg>`
+      : id === 'glance' ? `<svg class="scene" id="dots" viewBox="0 0 100 60" style="max-width:calc(440px*var(--k));background:#ffffff08;border-radius:16px">${p.q.dots.map(([x, y]) => `<circle cx="${x * 100}" cy="${y * 60}" r="1.9" fill="#3ff0c3"/>`).join('')}</svg>`
       : id === 'flags' ? flagSvg(p.q)
       : id === 'odd' ? '' : `<div class="q"${id === 'sequence' ? ' style="font-size:clamp(20px,5.5vw,34px)"' : ''}>${esc(p.q)}</div>`;
     a.innerHTML = `<p class="hint">${quizHint[id]}</p>${q}<div class="opts n${n}">${p.opts.map((o, k) => `<button class="opt ${id === 'odd' ? 'glyph' : id === 'stroop' || id === 'flags' ? 'word' : ''}" data-k="${k}" ${mine() ? '' : 'disabled'}>${esc(o)}<span class="kb">${k + 1}</span></button>`).join('')}</div>`;
@@ -981,8 +991,8 @@ const CG = {
   zoom: imageGameC('zoom'), blur: imageGameC('blur'), pixel: imageGameC('pixel'),
   geo: {
     prompt(a, p) {
-      a.innerHTML = `<div class="imgbox geoimg" id="gimg"><img src="${esc(p.img)}" alt="Photo à localiser" draggable="false"></div><p class="hint">Touche la photo pour l'agrandir</p>
-        <div class="map" id="gmap"></div>
+      a.innerHTML = `<div class="geowrap"><div class="geoleft"><div class="imgbox geoimg" id="gimg"><img src="${esc(p.img)}" alt="Photo à localiser" draggable="false"></div><p class="hint">Touche la photo pour l'agrandir</p></div>
+        <div class="map" id="gmap"></div></div>
         ${mine() ? `<div class="row" style="justify-content:center"><span class="timer" id="gtm">${p.sec} s</span><button class="go sm" id="gok" style="width:auto;margin:0;padding:10px 22px" disabled>Valider</button></div>` : `<p class="hint">Les duellistes placent leur repère · <span class="timer" id="gtm">${p.sec} s</span></p>`}`;
       $('#gimg').onclick = () => $('#gimg').classList.toggle('zoomed');
       let guess = null, marker = null;
