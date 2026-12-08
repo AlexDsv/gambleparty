@@ -213,7 +213,7 @@ function renderBets() {
   const duelist = c.a === ME.id || c.b === ME.id, mine = c.bets.find(b => b.p === ME.id);
   const feed = c.bets.filter(b => b.side >= 0).map(b => `<li>${tag(P(b.p))} mise ${plural(b.stake, 'jeton')} sur ${esc(F[b.side].name)} à ×${fmtO(b.odds)}</li>`).join('');
   let panel;
-  if (duelist) panel = `<p class="done">Tu es en duel contre ${esc((ME.id === c.a ? B : A).name)} ! Les autres misent sur vous. Le mini-jeu reste secret jusqu'à la fin des paris.</p>`;
+  if (duelist) panel = `<p class="done">Tu es en duel contre ${esc((ME.id === c.a ? B : A).name)} ! Les autres misent sur vous. Juste après les paris, tu pourras relire les règles et t'entraîner contre un bot.</p>`;
   else if (mine) panel = `<p class="done">${mine.side < 0 ? 'Tu ne mises pas sur ce duel.' : `Mise enregistrée : ${plural(mine.stake, 'jeton')} sur ${esc(F[mine.side].name)} à ×${fmtO(mine.odds)}.`} On attend les autres.</p>`;
   else {
     const max = Math.min(3, me.coins);
@@ -225,8 +225,14 @@ function renderBets() {
     ${ui.side != null ? `<p class="gain">Si ${esc(F[ui.side].name)} gagne : +${plural(gain, 'jeton')} à la cote actuelle. Sinon, tu perds ta mise.</p>` : ''}
     <button class="go" data-act="bet" ${ui.side == null ? 'disabled' : ''}>Valider la mise</button><button class="ghost wide" data-act="pass">Ne pas miser</button>`;
   }
+  // L'épreuve est connue avant de miser
+  const g = game(c.gameId), bk = `${S.round}:${c.gameId}:${c.a}`, first = ui.betGame !== bk; ui.betGame = bk;
+  preload();
+  const gbox = g ? `<div class="betgame ${first ? 'pop' : ''}"><p class="kick">L'épreuve</p><div class="bgname">${esc(g.name)}</div><span class="badge">${esc(CAT.cats[g.cat])}</span>
+    <ol class="rules">${g.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ol></div>` : '';
+  if (first && g) beep(880, 0.25, 'triangle');
   app.innerHTML = bar() + `<section class="poster"><p class="kick">Duel ${S.round} : les mises ferment dans ${timer()}</p>
-    ${fighters(A, B, p => `<span>${plural(p.coins, 'jeton')}</span>`)}${panel}${feed ? `<ul class="feed">${feed}</ul>` : ''}</section>`;
+    ${fighters(A, B, p => `<span>${plural(p.coins, 'jeton')}</span>`)}${gbox}${panel}${feed ? `<ul class="feed">${feed}</ul>` : ''}</section>`;
   Object.assign(acts, {
     side: v => { ui.side = +v; render(); }, stake: v => { ui.stake = +v; render(); },
     bet: () => { beep(520); socket.emit('bet', { side: ui.side, stake: ui.stake }); },
@@ -253,7 +259,7 @@ function renderReveal() {
     if (D && D.local) { stopDuel(); $('#trialbox').innerHTML = ''; $('#trialbtn').textContent = 'Essayer le jeu'; }
     else startTrial(c.gameId);
   };
-  if (ui.revealed === key || matchMedia('(prefers-reduced-motion: reduce)').matches) { ui.revealed = key; return detail(); }
+  if (ui.revealed === key || ui.betGame === `${S.round}:${c.gameId}:${c.a}` || matchMedia('(prefers-reduced-motion: reduce)').matches) { ui.revealed = key; return detail(); }
   ui.revealed = key;
   let n = 0;
   const tick = () => {
@@ -266,9 +272,13 @@ function renderReveal() {
   tick();
 }
 const preloaded = new Set();
-function renderReady() {
+// Précharge les images et la carte du mini-jeu à venir
+function preload() {
   if (S.cur && S.cur.preload) S.cur.preload.forEach(u => { if (!preloaded.has(u)) { preloaded.add(u); new Image().src = u; } });
   if (S.cur && S.cur.gameId === 'geo') worldData().catch(() => {});
+}
+function renderReady() {
+  preload();
   const box = $('#rdy'); if (!box) return;
   const c = S.cur, ready = c.ready || [], act = S.players.filter(p => p.connected);
   const nOk = act.filter(p => ready.includes(p.id)).length, meOk = ready.includes(ME.id), host = S.hostId === ME.id;
@@ -1109,22 +1119,7 @@ const CG = {
       return info.tot.map(t => `${t} point${t > 1 ? 's' : ''} de lots`);
     },
   },
-  poker: {
-    prompt(a) {
-      a.innerHTML = mine() ? '<div class="hands">' + cardHtml(0, true) + '</div><p class="hint">Ta carte arrive…</p>' : `<div class="hands">${cardHtml(0, true)}${cardHtml(0, true)}</div><p class="hint">Chacun regarde sa carte en secret</p>`;
-    },
-    secret(data) {
-      const a = arena(); D.card = data.card;
-      a.innerHTML = `<p class="hint">Ta carte</p><div class="hands">${cardHtml(data.card)}</div><div class="row" style="justify-content:center"><button class="bigbtn" data-a="stay">Suivre</button><button class="ghost" data-a="fold" style="min-width:140px">Se coucher</button></div><p class="hint">Touches 1 (suivre) et 2 (se coucher)</p>`;
-      const choose = v => { if (D.sent) return; dsend({ a: v }); a.querySelectorAll('[data-a]').forEach(b => { b.disabled = true; }); a.querySelector(`[data-a="${v}"]`).textContent = v === 'stay' ? 'Tu suis' : 'Tu te couches'; };
-      a.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => choose(b.dataset.a); });
-      D.key = e => { if (e.code === 'Digit1') { choose('stay'); return true; } if (e.code === 'Digit2') { choose('fold'); return true; } };
-    },
-    round(a, info) {
-      a.innerHTML = `<div class="hands">${[0, 1].map(k => `<div class="hand pop">${cardHtml(info.cards[k])}<b>${esc(who(k).name)}</b><span class="hint">${info.act[k] === 'stay' ? 'suit' : 'se couche'}</span></div>`).join('')}</div>`;
-      return [0, 1].map(k => `${info.act[k] === 'stay' ? 'suit' : 'se couche'} avec un ${info.cards[k]}`);
-    },
-  },
+
   estimate: {
     prompt(a, p) {
       D.unit = p.unit;
@@ -1185,21 +1180,45 @@ const CG = {
         <polyline points="${line}" fill="none" stroke="#8b5cf6" stroke-opacity=".35" stroke-width="${half * 2}" stroke-linecap="round" stroke-linejoin="round" id="wc"/>
         <polyline points="${line}" fill="none" stroke="#c6b2ff" stroke-width="3" stroke-dasharray="10 10"/>
         <circle cx="${P[0][0]}" cy="${P[0][1]}" r="${half}" fill="#3ff0c3"/><rect x="${P[P.length - 1][0] - 24}" y="${P[P.length - 1][1] - half}" width="40" height="${half * 2}" rx="8" fill="#ff4fa3"/>
-        <circle id="wd" r="9" fill="#fff" opacity="0"/></svg>`;
+        <circle id="wr" r="${half * 0.7}" fill="none" stroke="#ffc94d" stroke-width="5" opacity="0"/><circle id="wd" r="9" fill="#fff" opacity="0"/></svg>`;
       if (!mine()) return;
       const sv = $('#ws'); let st = 'wait', t0 = 0, hits = 0, out = false, prog = 0;
       const proj = (x, y) => { let best = Infinity, at = 0; for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], [bx, by] = P[i], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))), d = Math.hypot(x - ax - t * dx, y - ay - t * dy); if (d < best) { best = d; at = segs[i - 1][0] + t * segs[i - 1][1]; } } return [best, at]; };
-      sv.onpointermove = sv.onpointerdown = e => {
-        if (D.sent) return;
-        const r = sv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 1000, y = (e.clientY - r.top) / r.height * 600;
-        const dot = $('#wd'); dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('opacity', 1);
-        const [d, at] = proj(x, y);
+      // Position à reprendre après un contact (point jaune), et dernière position connue du curseur
+      const mark = (x, y, on) => { const m = $('#wr'); m.setAttribute('cx', x); m.setAttribute('cy', y); m.setAttribute('opacity', on ? 1 : 0); };
+      const atPoint = d => { for (let i = 1; i < P.length; i++) { const [s0, l] = segs[i - 1]; if (d <= s0 + l) { const t = (d - s0) / l; return [P[i - 1][0] + t * (P[i][0] - P[i - 1][0]), P[i - 1][1] + t * (P[i][1] - P[i - 1][1])]; } } return P[P.length - 1]; };
+      let last = null;
+      // Traite un point du parcours du curseur
+      const step = (x, y) => {
+        if (st === 'done') return;
         if (st === 'wait') { if (Math.hypot(x - P[0][0], y - P[0][1]) < half) { st = 'run'; t0 = now(); beep(700, 0.05); $('#wh').textContent = 'C\'est parti ! Ne touche pas les bords'; } return; }
-        if (d > half) { if (!out) { out = true; hits++; beep(120, 0.15, 'sawtooth'); $('#wc').setAttribute('stroke', '#ff5a6e'); $('#wh').textContent = `Touché ! ${hits} contact${hits > 1 ? 's' : ''}`; } return; }
-        if (out) { out = false; $('#wc').setAttribute('stroke', '#8b5cf6'); }
-        if (at <= prog + 60) prog = Math.max(prog, at);
-        if (prog >= tot - 30) { const ms = now() - t0; dsend({ ms, hits }); $('#wh').textContent = `Arrivé en ${f2(ms)} + ${hits} contact${hits > 1 ? 's' : ''}`; }
+        const [d, at] = proj(x, y);
+        if (d > half) {
+          if (!out) { out = true; hits++; beep(120, 0.15, 'sawtooth'); $('#wc').setAttribute('stroke', '#ff5a6e'); mark(...atPoint(prog), true); $('#wh').textContent = `Touché ! ${hits} contact${hits > 1 ? 's' : ''}. Reviens au point jaune`; }
+          return;
+        }
+        if (out) {
+          if (Math.abs(at - prog) > 70) return; // il faut reprendre là où on est sorti, pas plus loin
+          out = false; $('#wc').setAttribute('stroke', '#8b5cf6'); mark(0, 0, false); $('#wh').textContent = 'C\'est reparti !';
+        }
+        if (at <= prog + 70) prog = Math.max(prog, at);
+        if (prog >= tot - 30) { st = 'done'; const ms = now() - t0; dsend({ ms, hits }); $('#wh').textContent = `Arrivé en ${f2(ms)} + ${hits} contact${hits > 1 ? 's' : ''}`; }
       };
+      const move = e => {
+        if (D.sent) return;
+        const r = sv.getBoundingClientRect(), evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+        for (const ev of evs.length ? evs : [e]) {
+          const x = (ev.clientX - r.left) / r.width * 1000, y = (ev.clientY - r.top) / r.height * 600;
+          // Mouvement rapide : on découpe le trajet en petits pas pour ne rien rater (bords touchés, progression)
+          const n = last ? Math.min(200, Math.ceil(Math.hypot(x - last[0], y - last[1]) / 8)) : 1;
+          for (let k = 1; k <= n; k++) step(last ? last[0] + (x - last[0]) * k / n : x, last ? last[1] + (y - last[1]) * k / n : y);
+          last = [x, y];
+          const dot = $('#wd'); dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('opacity', 1);
+        }
+      };
+      sv.onpointermove = move;
+      sv.onpointerdown = e => { last = null; move(e); };
+      sv.onpointerleave = () => { last = null; };
     },
     round(a, info) { return info.tot.map(t => (t == null ? 'pas arrivé' : `${f2(t)} pénalités comprises`)); },
   },
@@ -1296,30 +1315,7 @@ const CG = {
       return info.votes.map(v => plural(v, 'vote'));
     },
   },
-  punch: {
-    prompt(a, p) {
-      const q = esc(p.text).replace('___', '<span class="blank">______</span>');
-      if (!mine()) {
-        a.innerHTML = `<div class="punchq">${q}</div><div class="big">Les deux cherchent la meilleure chute…</div><p class="hint">Réponses anonymes jusqu'au vote · <span class="timer" id="ptm">${p.sec} s</span></p>`;
-        countdown('ptm', p.sec, () => {});
-        return;
-      }
-      a.innerHTML = `<p class="hint">Complète la phrase, fais rire le public</p><div class="punchq">${q}</div>
-        <textarea id="pin" class="punchin" maxlength="90" rows="2" placeholder="Ta réponse la plus drôle…" aria-label="Ta punchline"></textarea>
-        <div class="row" style="justify-content:center"><span class="timer" id="ptm">${p.sec} s</span><span class="hint" id="pc">0 / 90</span><button class="go sm" id="pok" style="width:auto;margin:0;padding:10px 22px">Envoyer</button></div>`;
-      const i = $('#pin');
-      const send = () => { if (D.sent) return; dsend({ t: i.value }); i.disabled = true; $('#pok').disabled = true; $('#pok').textContent = 'Envoyé'; };
-      i.focus();
-      i.addEventListener('input', () => { $('#pc').textContent = `${i.value.length} / 90`; });
-      i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (i.value.trim()) send(); } });
-      $('#pok').onclick = () => { if (i.value.trim()) send(); };
-      countdown('ptm', p.sec, send);
-    },
-    round(a, info) {
-      a.innerHTML = `<p class="hint">Les auteurs se révèlent</p>${entriesView(info, false)}`;
-      return info.votes.map(v => plural(v, 'vote'));
-    },
-  },
+
 
   aim: {
     prompt(a, p) {
@@ -1648,7 +1644,7 @@ function renderFinal() {
 
 // ---------- atelier ----------
 const NOTES = 'gambleparty-avis';
-const NEW = ['geo', 'zoom', 'blur', 'pixel', 'draw', 'punch', 'emoji', 'quickdraw', 'arrows', 'spot', 'blotto', 'poker', 'sequence', 'flags', 'estimate', 'cascade', 'circle', 'wire', 'rhythm'];
+const NEW = ['geo', 'zoom', 'blur', 'pixel', 'draw', 'emoji', 'quickdraw', 'arrows', 'spot', 'blotto', 'sequence', 'flags', 'estimate', 'cascade', 'circle', 'wire', 'rhythm'];
 const VERDICTS = [['keep', 'À garder'], ['fix', 'À améliorer'], ['drop', 'À enlever']];
 function openAtelier() { if (!ATELIER) return; stopDuel(); ui.view = 'atelier'; renderAtelier(); window.scrollTo(0, 0); }
 function closeAtelier() { stopDuel(); ui.view = null; if (S && ME) { lastKey = ''; render(); } else renderHome(); }

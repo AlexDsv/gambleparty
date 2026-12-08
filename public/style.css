@@ -246,7 +246,6 @@ textarea{font-size:15px;min-height:64px;resize:vertical}
 .elabel{font:700 calc(15px*var(--k)) Unbounded,Manrope,sans-serif}
 .punchq{font:700 clamp(calc(18px*var(--k)),4.4vw,calc(26px*var(--k)))/1.3 Unbounded,Manrope,sans-serif;max-width:calc(560px*var(--k));text-wrap:balance}
 .punchq .blank{color:var(--pink)}
-.punchin{max-width:calc(520px*var(--k));font-size:calc(19px*var(--k));font-weight:700;text-align:center}
 .punchcard{width:100%;min-height:calc(110px*var(--k));display:grid;place-items:center;padding:calc(16px*var(--k));border-radius:calc(18px*var(--k));background:var(--card);color:var(--cardink);font:700 clamp(calc(16px*var(--k)),3.6vw,calc(21px*var(--k)))/1.35 Manrope,sans-serif;border:3px solid transparent;box-shadow:0 calc(10px*var(--k)) calc(26px*var(--k)) #0008}
 @media (max-width:600px){.entries{gap:8px}.entry{padding:4px}}
 /* pack rejouabilité */
@@ -302,3 +301,7 @@ textarea{font-size:15px;min-height:64px;resize:vertical}
 .credit a{color:var(--soft)}
 .shake{animation:shake .3s}
 @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.betgame{background:var(--deep);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:14px 0;text-align:center}
+.betgame .kick{margin:0 0 4px}
+.betgame .bgname{font:700 clamp(22px,5.5vw,32px)/1.15 Unbounded,Manrope,sans-serif;color:#fff;text-shadow:0 0 22px var(--vio);margin-bottom:8px}
+.betgame .rules{text-align:left;max-width:560px;margin:10px auto 0;font-size:15px}

@@ -33,7 +33,7 @@ const PORT = process.env.PORT || 3000;
 const COLORS = ['#e5493a', '#4a7cf0', '#2fb36b', '#9b5cf6', '#f08a24', '#14a3b8', '#e2468f', '#c9a227', '#7f9a4b', '#d9643a'];
 // Durées des phases, en millisecondes
 // La phase « règles » attend que tout le monde soit prêt ; ready n'est qu'une sécurité.
-const T = { bets: 20000, ready: 120000, teampick: 20000, result: 11000, countdown: 3500, between: 3200 };
+const T = { bets: 25000, ready: 120000, teampick: 20000, result: 11000, countdown: 3500, between: 3200 };
 const MAX_PLAYERS = 10;
 
 const rooms = new Map();
@@ -91,10 +91,10 @@ function pub(room) {
     players: room.players.map(({ token, socketId, ...p }) => p),
     cur: c && {
       a: c.a, b: c.b,
-      gameId: room.phase === 'bets' ? null : c.gameId, // secret pendant les paris
+      gameId: c.gameId, // affiché dès les paris : on mise en connaissant l'épreuve
       bets: c.bets, pools: pools(c), odds: [odds(c, 0), odds(c, 1)], ready: c.ready || [],
       pick: room.phase === 'teampick' ? c.pick.map(x => x != null) : c.pick, // choix des équipes cachés
-      preload: c.prepData && ['reveal', 'teampick'].includes(room.phase) ? c.prepData.slice(0, 3).map(x => x.pub.img) : null,
+      preload: c.prepData && ['bets', 'reveal', 'teampick'].includes(room.phase) ? c.prepData.slice(0, 3).map(x => x.pub.img) : null,
       w: c.w ?? null, effects: c.effects || null, score: c.duel ? c.duel.score : null, coin: !!c.coin,
     },
     final: room.final,
@@ -147,7 +147,8 @@ function pickPair(room) {
 }
 const spectators = room => active(room).filter(p => p.id !== room.cur.a && p.id !== room.cur.b);
 
-function nextRound(room) {
+async function nextRound(room) {
+  if (room.loading) return; // déjà en train de préparer le duel suivant
   const m = room.settings.mode;
   if (room.round >= room.settings.rounds) return finish(room);
   if (m === 'team' ? [0, 1].some(k => !active(room).some(p => p.team === k)) : active(room).length < 2) return finish(room);
@@ -163,20 +164,29 @@ function nextRound(room) {
   room.cur = { gameId, a: a.id, b: b.id, bets: [], pick: [null, null], ready: [] };
   prepImages(room);
   if (!spectators(room).length) return showRules(room);
+  // L'épreuve est affichée pendant les paris : pour un jeu d'images, on vérifie d'abord que les images sont prêtes
+  // (sinon on change de jeu maintenant, pas après que les spectateurs ont misé)
+  room.loading = true;
+  try { if (!(await ensureImages(room))) return; } finally { room.loading = false; }
   phase(room, 'bets', T.bets, showRules);
 }
 
 // Règles du mini-jeu : on attend que chaque joueur connecté clique « Prêt »
 // (ou que l'hôte force le départ). Pendant ce temps, chacun peut s'entraîner.
-async function showRules(room) {
+// Jeux d'images : attend les images (9 s au plus). Introuvables : on remplace par un autre jeu plutôt que de bloquer la partie.
+// Renvoie false si la partie a changé entre-temps.
+async function ensureImages(room) {
   const c = room.cur;
   if (c.prep && !c.prepData) {
     clearTimers(room);
     await Promise.race([c.prep, new Promise(r => setTimeout(r, 9000))]);
-    if (room.cur !== c) return;
-    // Images introuvables : on remplace par un autre jeu plutôt que de bloquer la partie
+    if (room.cur !== c) return false;
     if (!c.prepData) { c.gameId = drawGame(room, active(room).length < 3, true); c.prep = null; }
   }
+  return true;
+}
+async function showRules(room) {
+  if (!(await ensureImages(room))) return;
   phase(room, 'reveal', T.ready, afterRules);
 }
 function afterRules(room) {
