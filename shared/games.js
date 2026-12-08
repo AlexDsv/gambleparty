@@ -115,8 +115,6 @@
 
   // --- Créatif : dessin et punchline, départagés par le vote du public ---
   const DRAW_PROMPTS = ['Un chat qui fait du ski', 'Une pizza qui part en vacances', 'Un dinosaure au fast-food', 'Le pire super-héros du monde', 'Un requin chez le dentiste', 'Un fantôme qui a peur du noir', 'Un escargot qui fait un excès de vitesse', 'Une banane en pleine crise existentielle', 'Un robot amoureux d\'un grille-pain', 'Un pigeon en costume-cravate', 'Une vache astronaute', 'Le petit-déjeuner d\'un vampire', 'Un cactus qui veut un câlin', 'Une licorne au chômage', 'Un hamster qui soulève de la fonte', 'Le pire tatouage possible', 'Un chien qui passe son permis', 'Une baleine dans une baignoire', 'Un ninja très maladroit', 'Un sandwich qui a le vertige', 'Un pingouin en vacances à la plage', 'Le monstre sous le lit qui a peur de toi', 'Un extraterrestre qui découvre la raclette', 'Un gâteau d\'anniversaire raté', 'Une girafe coincée dans un ascenseur', 'Un pirate qui a le mal de mer', 'Une tortue qui fait du parkour', 'Le roi des frites', 'Une chaussette perdue qui cherche sa jumelle', 'Un poisson qui fait du vélo', 'Un bonhomme de neige en plein été', 'Un ordinateur qui a la grippe', 'Un mouton qui compte les humains pour s\'endormir', 'Un éléphant caché derrière un lampadaire', 'Ta tête un lundi matin', 'Le boss final d\'un jeu sur les légumes'];
-  const PUNCH_PROMPTS = ['La pire excuse pour arriver en retard : ___', 'Ce qu\'un chat pense vraiment de toi : ___', 'Le pire nom pour un restaurant : ___', 'Le pire cadeau d\'anniversaire : ___', 'Ce qu\'il ne faut jamais dire à un premier rendez-vous : ___', 'Le slogan d\'une marque de chaussettes : ___', 'Le titre du prochain film catastrophe : ___', 'Ce que les extraterrestres pensent de la Terre : ___', 'La pire matière à l\'école : ___', 'Le pire super-pouvoir possible : ___', 'Ce qui se cache vraiment dans le Triangle des Bermudes : ___', 'Le message à ne surtout pas envoyer à ton patron : ___', 'Le pire nom pour un animal de compagnie : ___', 'La vraie raison de la disparition des dinosaures : ___', 'Le pire jeu de société : ___', 'Une très mauvaise idée de tatouage : ___', 'Ce que ton frigo pense de toi : ___', 'La nouvelle épreuve des Jeux olympiques : ___', 'Le pire endroit pour faire une sieste : ___', 'Ce que dit ton GPS quand il en a marre : ___', 'La devise secrète des pigeons : ___', 'Le pire conseil de grand-mère : ___', 'Un parfum de glace qui ne marchera jamais : ___', 'Ce qu\'on trouve dans la poche d\'un pirate : ___', 'Le pire nom de groupe de musique : ___', 'La phrase qui fait peur aux fantômes : ___', 'Le pire métier du monde : ___', 'Ce que pense un poisson rouge pendant 3 secondes : ___', 'Le titre de ton autobiographie : ___', 'La première règle du club des chaussettes perdues : ___', 'Le pire mot de passe possible : ___', 'Ce que dirait ton lit s\'il pouvait parler : ___'];
-  const BOT_PUNCH = ['Un pigeon avec une cravate', 'Le wifi de ma grand-mère', 'Trois ratons laveurs dans un manteau', 'Une raclette à 8 heures du matin', 'Mon chat, apparemment', 'Un tuto YouTube de 4 heures', 'Des chaussettes avec des sandales', 'Un sandwich beaucoup trop sûr de lui', 'Le bruit d\'un modem en 2003', 'Un câlin d\'un cactus'];
   const DRAW_LIMITS = { strokes: 400, points: 14000 };
   // Un dessin = une liste de traits { c: couleur, s: taille, p: [x, y, x, y…] } en coordonnées 0-1000
   function cleanDrawing(d) {
@@ -131,7 +129,6 @@
     }
     return { strokes: out };
   }
-  const cleanPunch = d => ({ t: String((d && d.t) || '').replace(/\s+/g, ' ').trim().slice(0, 90) });
   function botDoodle() {
     const cx = 380 + rnd(240), cy = 380 + rnd(240), r = 160 + rnd(120), c = rnd(6), circ = [];
     for (let k = 0; k <= 32; k++) { const a = k / 32 * Math.PI * 2; circ.push(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * (0.8 + Math.random() * 0.3))); }
@@ -479,22 +476,6 @@
       },
       bot(p) { const b = [0, 0, 0]; for (let i = 0; i < 10; i++) { const w = p.lots.map(v => v + rnd(6)); b[w.indexOf(Math.max(...w))]++; } return { delay: 3000 + rnd(5000), data: { b } }; },
     },
-    poker: {
-      name: 'Poker éclair', cat: 'nerve', target: 4, maxRounds: 10,
-      rules: ['Chacun reçoit une carte secrète, de 1 à 10.', 'Suis ou couche-toi. Si l\'autre se couche, tu gagnes 1 point. Si vous suivez tous les deux, la plus forte carte gagne 2 points.', 'Si vous vous couchez tous les deux, personne ne marque. Premier à 4.'],
-      prompt() { return { pub: {}, priv: { cards: [1 + rnd(10), 1 + rnd(10)] } }; },
-      secret: (p, priv) => [{ card: priv.cards[0] }, { card: priv.cards[1] }],
-      timeout: () => 20000,
-      score(p, priv, subs) {
-        const act = subs.map(s => (s && s.a === 'stay' ? 'stay' : 'fold'));
-        const pts = [0, 0], c = priv.cards;
-        if (act[0] === 'stay' && act[1] === 'fold') pts[0] = 1;
-        else if (act[1] === 'stay' && act[0] === 'fold') pts[1] = 1;
-        else if (act[0] === 'stay' && act[1] === 'stay' && c[0] !== c[1]) pts[c[0] > c[1] ? 0 : 1] = 2;
-        return { pts, info: { act, cards: c } };
-      },
-      bot(p, priv) { const c = priv.cards[1]; return { delay: 1500 + rnd(3000), data: { a: c >= 6 || Math.random() < 0.2 ? 'stay' : 'fold' } }; },
-    },
     sequence: {
       name: 'Suite logique', cat: 'brains', target: 3, maxRounds: 8,
       rules: ['Une suite de nombres s\'affiche.', 'Trouve le nombre qui vient ensuite (souris ou touches 1 à 4). Une seule tentative.', 'La bonne réponse la plus rapide marque. Premier à 3.'],
@@ -631,14 +612,6 @@
       timeout: p => p.sec * 1000 + 4000,
       clean: cleanDrawing,
       bot() { return { delay: 5000 + rnd(4000), data: botDoodle() }; },
-    },
-    punch: {
-      name: 'Punchline', cat: 'creative', kind: 'vote', voteSec: 25,
-      rules: ['Une phrase à compléter s\'affiche, la même pour vous deux.', 'Vous avez 45 secondes pour écrire la réponse la plus drôle. Les réponses restent anonymes.', 'Les spectateurs votent pour leur préférée : le plus de votes gagne le duel.'],
-      prompt() { return { pub: { text: pick(PUNCH_PROMPTS), sec: 45 }, priv: {} }; },
-      timeout: p => p.sec * 1000 + 4000,
-      clean: cleanPunch,
-      bot() { return { delay: 6000 + rnd(8000), data: { t: pick(BOT_PUNCH) } }; },
     },
     // ===== Nouveaux duels =====
     aim: {
@@ -841,5 +814,5 @@
   const CATS = { speed: 'Vitesse', nerve: 'Sang-froid', brains: 'Cerveau', skill: 'Adresse', creative: 'Créatif', images: 'Images' };
   const catalog = Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, cat: g.cat, rules: g.rules, target: g.target || null, kind: g.kind || null }));
 
-  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim, stackSim, stackPeriod, norm, RPS, tally, cleanDrawing, cleanPunch, EMOJIS, circleScore, distToPath, haversine, checkAnswer };
+  return { GAMES, CATS, catalog, decide, rnd, pick, shuffle, tri, flight, aim, stackSim, stackPeriod, norm, RPS, tally, cleanDrawing, EMOJIS, circleScore, distToPath, haversine, checkAnswer };
 });
