@@ -5,7 +5,7 @@
 //
 // Chaque jeu se joue en manches :
 //   prompt(r)               -> { pub, priv } : pub est envoyé aux joueurs, priv reste secret
-//   timeout(pub, priv)      -> durée max de la manche (ms)
+//   timeout(pub, priv)      -> durée max de la manche (ms), affichée aux joueurs sauf si clock: false
 //   score(pub, priv, subs)  -> { pts: [0|1, 0|1], info } à partir des deux réponses
 //   bot(pub, priv)          -> { delay, data } : réponse de l'adversaire d'entraînement
 // Les temps de réaction sont mesurés par le navigateur de chaque joueur à partir
@@ -238,6 +238,7 @@
 
   const GAMES = {
     light: {
+      clock: false, // pas de chrono affiché : temps secret
       name: 'Feu vert', cat: 'speed', target: 3, maxRounds: 7,
       rules: ['Le feu reste au rouge, puis passe au vert après un délai au hasard.', 'Clique (ou appuie sur Espace) dès qu\'il passe au vert : le plus rapide marque.', 'Cliquer trop tôt donne le point à l\'adversaire. Premier à 3.'],
       prompt() { return { pub: { delay: 1500 + rnd(3500) }, priv: {} }; },
@@ -246,6 +247,7 @@
       bot: p => botReaction(p.delay)(),
     },
     snatch: {
+      clock: false, // pas de chrono affiché : temps secret
       name: 'Le Chapardeur', cat: 'speed', target: 3, maxRounds: 7,
       rules: ['Des mots s\'affichent les uns après les autres.', 'Clique seulement quand le mot cible apparaît (« PRENDS ! » ou « VERRE ! »).', 'Cliquer sur un faux mot donne le point à l\'adversaire. Premier à 3.'],
       prompt() {
@@ -263,6 +265,7 @@
       rules: ['Chaque clic (ou appui sur Espace) tire la corde vers toi.', 'Tape le plus vite possible.', 'Le premier qui amène le nœud jusqu\'à sa ligne gagne. Au bout de 40 secondes, celui qui mène l\'emporte.'],
     },
     bomb: {
+      clock: false, // pas de chrono affiché : temps secret
       name: 'La Bombe', cat: 'nerve', target: 2, maxRounds: 6, fuse: 14000,
       rules: ['La mèche brûle et le compteur monte. La bombe explose à un moment secret.', 'Arrête-toi quand tu veux : plus tu attends, plus ton score est haut.', 'Si la bombe explose avant que tu t\'arrêtes, tu fais 0. Le plus haut score de la manche marque. Premier à 2.'],
       prompt() { return { pub: {}, priv: { boom: 3000 + rnd(9000) } }; },
@@ -327,6 +330,7 @@
       }),
     },
     memo: {
+      clock: false, // pas de chrono affiché : phase de mémorisation
       name: 'Bug de mémoire', cat: 'brains', target: 1, maxRounds: 10,
       rules: ['Une série de cartes s\'allume, la même chez vous deux.', 'Reproduis-la dans l\'ordre (souris ou touches 1 à 4).', 'La série s\'allonge à chaque manche. Le premier qui se trompe alors que l\'autre réussit a perdu.'],
       prompt(r) { const seq = []; for (let i = 0; i < 2 + r; i++) seq.push(rnd(4)); return { pub: { seq }, priv: {} }; },
@@ -344,6 +348,7 @@
       },
     },
     chrono: {
+      clock: false, // pas de chrono affiché : jeu de chrono
       name: 'Le Chrono', cat: 'skill', target: 2, maxRounds: 5,
       rules: ['Un temps cible s\'affiche (le repère doré sur le cadran) et le chrono démarre.', 'L\'aiguille disparaît au bout d\'une seconde et demie.', 'Arrête-le (clic ou Espace) quand tu penses avoir atteint la cible. Le plus proche marque. Premier à 2.'],
       prompt() { return { pub: { T: 4 + rnd(6) }, priv: {} }; },
@@ -406,6 +411,7 @@
 
     // ===== Images =====
     geo: {
+      clock: false, // pas de chrono affiché : compte à rebours intégré
       name: 'Où est-ce ?', cat: 'images', kind: 'image', target: 2, maxRounds: 5,
       rules: ['Une vraie photo prise quelque part dans le monde s\'affiche, la même pour vous deux.', 'Clique sur la carte là où tu penses qu\'elle a été prise, puis valide (35 secondes).', 'Le plus proche de l\'endroit réel marque. Premier à 2.'],
       prompt: (r, prep) => prep[r - 1],
@@ -426,6 +432,7 @@
     pixel: imageGuess('Pixels', 'pixel', ['Une image en très gros pixels s\'affine petit à petit.', 'Tape qui c\'est dès que tu le reconnais, puis Entrée. Tu peux tenter autant de fois que tu veux.', 'Le premier qui trouve marque. Premier à 3.']),
     // ===== Pack rejouabilité =====
     quickdraw: {
+      clock: false, // pas de chrono affiché : temps secret
       name: 'Dégaine !', cat: 'speed', target: 3, maxRounds: 7,
       rules: ['Attends le signal : une cible apparaît quelque part dans l\'arène.', 'Clique dessus le plus vite possible. Le plus rapide marque.', 'Cliquer avant qu\'elle apparaisse donne le point à l\'adversaire. Premier à 3.'],
       prompt() { return { pub: { delay: 1500 + rnd(3500), x: 0.12 + Math.random() * 0.76, y: 0.15 + Math.random() * 0.7 }, priv: {} }; },
@@ -572,6 +579,7 @@
       bot() { const ms = 5500 + rnd(5000); return { delay: ms, data: { ms, hits: rnd(4) } }; },
     },
     rhythm: {
+      clock: false, // pas de chrono affiché : jeu de rythme
       name: 'Le Métronome', cat: 'skill', target: 2, maxRounds: 5,
       rules: ['Le métronome bat 6 fois : écoute et regarde le rythme.', 'Puis il se tait : continue de taper 6 fois au même tempo (clic ou Espace).', 'Le plus régulier, au plus près des battements invisibles, marque. Premier à 2.'],
       prompt() { return { pub: { I: 480 + rnd(300), lead: 1200 }, priv: {} }; },
@@ -589,6 +597,7 @@
       bot(p) { const t = []; for (let k = 0; k < 6; k++) t.push(p.lead + (6 + k) * p.I + (Math.random() - 0.5) * 2 * (40 + rnd(90))); return { delay: p.lead + 12 * p.I + 200, data: { t } }; },
     },
     emoji: {
+      clock: false, // pas de chrono affiché : compte à rebours intégré
       name: 'Mime en emojis', cat: 'creative', kind: 'vote', voteMode: 'guess', voteSec: 30,
       rules: ['Chaque duelliste reçoit en secret un titre (film, série, jeu vidéo ou expression).', 'Tu as 45 secondes pour le faire deviner avec 6 emojis au maximum.', 'Les spectateurs devinent chaque mime parmi 4 titres : celui qui est le mieux deviné gagne le duel.'],
       prompt() {
@@ -606,6 +615,7 @@
     },
     // ===== Créatif : le public vote =====
     draw: {
+      clock: false, // pas de chrono affiché : compte à rebours intégré
       name: 'Duel de dessin', cat: 'creative', kind: 'vote', voteSec: 25,
       rules: ['Un sujet s\'affiche, le même pour vous deux.', 'Vous avez 60 secondes pour le dessiner. Les dessins restent anonymes.', 'Les spectateurs votent pour leur dessin préféré : le plus de votes gagne le duel.'],
       prompt() { return { pub: { word: pick(DRAW_PROMPTS), sec: 60 }, priv: {} }; },
@@ -661,6 +671,7 @@
       bot(p, priv) { const ms = 1600 + priv.word.length * 170 + rnd(1400); return { delay: ms, data: { ms, w: Math.random() < 0.9 ? priv.word : priv.word.slice(1) } }; },
     },
     dice: {
+      clock: false, // pas de chrono affiché : temps secret
       name: 'Le Dé maudit', cat: 'nerve', target: 2, maxRounds: 6,
       rules: ['Le dé roule tout seul et chaque lancer s\'ajoute à ton total.', 'Arrête-toi quand tu veux pour garder ton total.', 'Mais si le dé tombe sur 1 avant que tu t\'arrêtes, tu repars avec 0. Le plus gros total marque. Premier à 2.'],
       prompt() {
