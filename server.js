@@ -33,7 +33,7 @@ const PORT = process.env.PORT || 3000;
 const COLORS = ['#e5493a', '#4a7cf0', '#2fb36b', '#9b5cf6', '#f08a24', '#14a3b8', '#e2468f', '#c9a227', '#7f9a4b', '#d9643a'];
 // Durées des phases, en millisecondes
 // La phase « règles » attend que tout le monde soit prêt ; ready n'est qu'une sécurité.
-const T = { bets: 25000, ready: 120000, teampick: 20000, result: 11000, countdown: 3500, between: 3200 };
+const T = { nextRound: 6000, bets: 25000, ready: 120000, teampick: 20000, result: 11000, countdown: 3500, between: 3200 };
 const MAX_PLAYERS = 10;
 
 const rooms = new Map();
@@ -240,8 +240,9 @@ function endDuelRound(room) {
   d.score[0] += res.pts[0]; d.score[1] += res.pts[1];
   const { w, coin } = decide(g, d.score, d.r);
   if (coin) c.coin = true;
-  io.to(room.code).emit('duel:round', { r: d.r, pts: res.pts, info: res.info, score: d.score, w, coin: !!c.coin });
-  room.timer = setTimeout(() => (w === null ? nextDuelRound(room) : endDuel(room, w)), T.between);
+  // Entre deux manches, on laisse le temps de voir le résultat puis un décompte « Manche suivante »
+  io.to(room.code).emit('duel:round', { r: d.r, pts: res.pts, info: res.info, score: d.score, w, coin: !!c.coin, next: w === null ? T.nextRound : 0 });
+  room.timer = setTimeout(() => (w === null ? nextDuelRound(room) : endDuel(room, w)), w === null ? T.nextRound : T.between);
 }
 // Vote du public : les deux créations sont montrées anonymement, dans un ordre au hasard
 function startVote(room) {
