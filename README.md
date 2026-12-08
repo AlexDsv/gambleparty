@@ -32,7 +32,9 @@ Avant chaque duel, les règles du mini-jeu s'affichent. Le duel ne démarre que 
 
 ## Atelier
 
-Depuis l'accueil ou le salon, l'atelier permet de jouer chaque mini-jeu contre un bot, sans lancer de partie. Pour chaque jeu, on peut le noter « à garder », « à améliorer » ou « à enlever » et écrire une remarque. « Copier mon récap » copie l'ensemble des avis, pour les partager facilement.
+L'atelier est caché par défaut. Pour l'afficher sur un appareil, ouvrir une fois le site avec `?atelier` à la fin de l'adresse (exemple : `https://mon-site.onrender.com/?atelier`) ; c'est ensuite mémorisé sur cet appareil. `?atelier=non` le cache à nouveau.
+
+Une fois affiché, depuis l'accueil ou le salon, l'atelier permet de jouer chaque mini-jeu contre un bot, sans lancer de partie. Pour chaque jeu, on peut le noter « à garder », « à améliorer » ou « à enlever » et écrire une remarque. « Copier mon récap » copie l'ensemble des avis, pour les partager facilement.
 
 ## Lancer en local
 

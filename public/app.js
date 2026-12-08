@@ -6,6 +6,16 @@
 const socket = io();
 const LIB = window.GP;
 const app = document.getElementById('app');
+// L'atelier est caché par défaut. Pour l'afficher sur un appareil, ouvrir le site une fois avec « ?atelier »
+// à la fin de l'adresse (c'est ensuite mémorisé) ; « ?atelier=non » le cache à nouveau.
+const ATELIER = (() => {
+  const q = new URLSearchParams(location.search).get('atelier');
+  try {
+    if (q === 'non') localStorage.removeItem('gp-atelier');
+    else if (q !== null) localStorage.setItem('gp-atelier', '1');
+    return localStorage.getItem('gp-atelier') === '1';
+  } catch (e) { return q !== null && q !== 'non'; }
+})();
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const f2 = ms => (ms / 1000).toFixed(2).replace('.', ',') + ' s';
@@ -120,7 +130,7 @@ function renderHome() {
       : `<button class="go" data-act="create">Créer un salon</button><p class="or">ou rejoindre le salon d'un pote</p><div class="joinrow"><input id="cd" maxlength="4" placeholder="CODE" aria-label="Code du salon" autocomplete="off"><button class="go blue sm" style="margin:0" data-act="join">Rejoindre</button></div>`}
     <p class="err" role="alert">${esc(err)}</p>
   </section>
-  <section class="poster"><h2>Atelier des mini-jeux</h2><p>Teste les ${CAT.games.length} mini-jeux contre un bot, sans lancer de partie, et note ceux que tu veux garder, améliorer ou enlever.</p><button class="go gold" data-act="atelier">Ouvrir l'atelier</button></section>`;
+  ${ATELIER ? `<section class="poster"><h2>Atelier des mini-jeux</h2><p>Teste les ${CAT.games.length} mini-jeux contre un bot, sans lancer de partie, et note ceux que tu veux garder, améliorer ou enlever.</p><button class="go gold" data-act="atelier">Ouvrir l'atelier</button></section>` : ''}`;
   acts = {
     create: () => enter('create', {}),
     join: () => enter('join', { code: code || ($('#cd') ? $('#cd').value : '') }),
@@ -183,7 +193,7 @@ function renderLobby() {
     <p class="lbl" style="margin-top:16px">Nombre de duels</p><div class="row">${[5, 8, 10, 15, 20].map(n => `<button class="tg" data-act="rounds" data-v="${n}" aria-pressed="${s.rounds === n}" ${dis}>${n}</button>`).join('')}</div>
     <p class="lbl" style="margin-top:14px">Familles de mini-jeux</p>
     ${Object.entries(CAT.cats).map(([k, n]) => `<div class="catg ${s.cats.includes(k) ? '' : 'off'}"><button class="tg" data-act="cat" data-v="${k}" aria-pressed="${s.cats.includes(k)}" ${dis}>${esc(n)}</button><ul>${CAT.games.filter(g => g.cat === k).map(g => `<li>${esc(g.name)}</li>`).join('')}</ul></div>`).join('')}
-    <button class="ghost wide" data-act="atelier" style="margin-top:16px">Tester les mini-jeux dans l'atelier</button>
+    ${ATELIER ? `<button class="ghost wide" data-act="atelier" style="margin-top:16px">Tester les mini-jeux dans l'atelier</button>` : ''}
   </section>
   ${host ? `<p class="err" role="alert">${esc(err)}</p><button class="go" data-act="start">Lancer la partie</button>` : `<p class="done">En attente du lancement par ${esc(H ? H.name : 'l\'hôte')}…</p>`}
   <button class="link wide" data-act="leave">Quitter le salon</button>`;
@@ -1663,7 +1673,7 @@ function renderFinal() {
 const NOTES = 'gambleparty-avis';
 const NEW = ['geo', 'zoom', 'blur', 'pixel', 'draw', 'punch', 'emoji', 'quickdraw', 'arrows', 'spot', 'blotto', 'poker', 'sequence', 'flags', 'estimate', 'cascade', 'circle', 'wire', 'rhythm'];
 const VERDICTS = [['keep', 'À garder'], ['fix', 'À améliorer'], ['drop', 'À enlever']];
-function openAtelier() { stopDuel(); ui.view = 'atelier'; renderAtelier(); window.scrollTo(0, 0); }
+function openAtelier() { if (!ATELIER) return; stopDuel(); ui.view = 'atelier'; renderAtelier(); window.scrollTo(0, 0); }
 function closeAtelier() { stopDuel(); ui.view = null; if (S && ME) { lastKey = ''; render(); } else renderHome(); }
 function recapText() {
   const n = store.get(NOTES) || {};
