@@ -31,7 +31,6 @@ const io = new Server(server);
 const PORT = process.env.PORT || 3000;
 
 const COLORS = ['#e5493a', '#4a7cf0', '#2fb36b', '#9b5cf6', '#f08a24', '#14a3b8', '#e2468f', '#c9a227', '#7f9a4b', '#d9643a'];
-const FORFEITS = ['Chanter 20 secondes au micro', 'Faire 10 pompes devant la caméra', 'Porter un nouveau surnom jusqu\'à la fin de la soirée', 'Imiter un animal pendant 30 secondes', 'Changer sa photo de profil pour 24 h', 'Parler en rimes pendant 2 minutes'];
 // Durées des phases, en millisecondes
 // La phase « règles » attend que tout le monde soit prêt ; ready n'est qu'une sécurité.
 const T = { bets: 20000, ready: 120000, teampick: 20000, result: 11000, countdown: 3500, between: 3200 };
@@ -55,7 +54,7 @@ function makeRoom() {
     code: newCode(), hostId: null, players: [], nextId: 1,
     phase: 'lobby', deadline: null, timer: null, timers: [], tugInt: null,
     round: 0, deck: [], lastPair: '', cur: null, teamScore: [0, 0], final: null, emptySince: null,
-    settings: { mode: 'bet', rounds: 8, punish: true, forfeits: FORFEITS.map(t => ({ t, on: true })), cats: Object.keys(CATS) },
+    settings: { mode: 'bet', rounds: 8, cats: Object.keys(CATS) },
   };
   rooms.set(room.code, room);
   return room;
@@ -301,20 +300,7 @@ function endDuel(room, w) {
 }
 
 function finish(room) {
-  const s = room.settings;
-  let draw = null;
-  if (s.mode === 'bet' && s.punish && room.players.length) {
-    const srt = room.players.slice().sort((x, y) => x.coins - y.coins);
-    const cut = srt[Math.ceil(srt.length / 2) - 1].coins;
-    const cand = srt.filter(p => p.coins <= cut);
-    const mx = Math.max(...cand.map(p => p.coins));
-    const ws = cand.map(p => mx - p.coins + 1), tot = ws.reduce((a, b) => a + b, 0);
-    let x = Math.random() * tot, ch = cand[0];
-    for (let i = 0; i < cand.length; i++) { x -= ws[i]; if (x <= 0) { ch = cand[i]; break; } }
-    const ffs = s.forfeits.filter(f => f.on);
-    draw = { cand: cand.map((p, i) => ({ id: p.id, w: ws[i] })), tot, chosen: ch.id, forfeit: ffs.length ? pick(ffs).t : FORFEITS[0] };
-  }
-  room.final = { draw };
+  room.final = {};
   phase(room, 'final');
 }
 
@@ -402,13 +388,10 @@ io.on('connection', socket => {
     const s = room.settings;
     if (['bet', 'team'].includes(patch.mode)) s.mode = patch.mode;
     if ([5, 8, 10, 15, 20].includes(patch.rounds)) s.rounds = patch.rounds;
-    if (typeof patch.punish === 'boolean') s.punish = patch.punish;
     if (typeof patch.cat === 'string' && CATS[patch.cat]) {
       const next = s.cats.includes(patch.cat) ? s.cats.filter(c => c !== patch.cat) : [...s.cats, patch.cat];
       if (next.length) s.cats = next;
     }
-    if (Number.isInteger(patch.ff) && s.forfeits[patch.ff]) s.forfeits[patch.ff].on = !s.forfeits[patch.ff].on;
-    if (typeof patch.addff === 'string') { const t = patch.addff.trim().slice(0, 60); if (t && s.forfeits.length < 20) s.forfeits.push({ t, on: true }); }
     send(room);
   });
 
@@ -418,7 +401,6 @@ io.on('connection', socket => {
     if (s.mode === 'team') {
       if ([0, 1].some(k => ps.filter(p => p.team === k).length < 2)) return ok(ack, { err: 'Il faut au moins 2 joueurs connectés dans chaque équipe.' });
     } else if (ps.length < 2) return ok(ack, { err: 'Il faut au moins 2 joueurs connectés (3 ou plus pour les paris).' });
-    if (s.mode === 'bet' && s.punish && !s.forfeits.some(f => f.on)) return ok(ack, { err: 'Choisis au moins un gage, ou désactive le mode gage.' });
     room.players = room.players.filter(p => p.connected);
     ok(ack, { ok: true });
     startGame(room);

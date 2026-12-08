@@ -72,7 +72,6 @@ textarea{font-size:15px;min-height:64px;resize:vertical}
 .tg{background:transparent;border:1px solid var(--line);border-radius:99px;padding:8px 14px;min-height:42px;font-weight:700;color:var(--soft)}
 .tg[aria-pressed=true]{background:var(--vio);border-color:var(--vio);color:#fff}
 .ro .tg,.ro .mode{cursor:default}
-.ffadd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
 .catg{margin-top:12px}
 .catg ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
 .catg li{font-size:13px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;color:var(--soft)}
@@ -129,10 +128,6 @@ textarea{font-size:15px;min-height:64px;resize:vertical}
 .rank li:first-child{font-size:20px;font-weight:800}
 .rank li:first-child::before{color:var(--gold)}
 .rank b{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--gold)}
-.draw{background:var(--deep);border:1px solid var(--line);border-radius:18px;padding:18px;text-align:center;margin-top:16px}
-.draw .slot{border:0;min-height:1.6em;padding:4px;background:none;box-shadow:none}
-.odds{font-size:14px;color:var(--soft);margin:6px 0 0}
-.ff{font-size:18px;font-weight:800;color:var(--pink);margin:6px 0 0}
 /* atelier */
 .games{display:grid;gap:14px}
 .gcard{background:var(--deep);border:1px solid var(--line);border-radius:18px;padding:16px}

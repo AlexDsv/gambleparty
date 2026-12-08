@@ -25,7 +25,7 @@ const minus = n => String(n).replace('-', '−');
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
 
 let S = null, ME = null, offset = 0, acts = {}, lastKey = '', err = '';
-const ui = { side: null, stake: 1, revealed: '', drawn: '', view: null, teamPick: null };
+const ui = { side: null, stake: 1, revealed: '', view: null, teamPick: null };
 const CAT = { games: LIB.catalog, cats: LIB.CATS };
 const KEY = 'gambleparty';
 const store = {
@@ -99,7 +99,7 @@ function render(prev) {
   const same = prev && prev.phase === S.phase && prev.round === S.round && k === lastKey;
   if (same && S.phase === 'duel' && D) return refreshBar();
   if (same && S.phase === 'reveal' && $('#rdy')) { refreshBar(); return renderReady(); }
-  if (k !== lastKey) { stopDuel(); ui.side = null; ui.stake = 1; ui.drawn = ''; ui.teamPick = null; }
+  if (k !== lastKey) { stopDuel(); ui.side = null; ui.stake = 1; ui.teamPick = null; }
   lastKey = k;
   // garde la saisie en cours si l'écran se redessine pendant qu'on tape
   const f = document.activeElement, keep = f && f.id && f.tagName === 'INPUT' ? { id: f.id, v: f.value, a: f.selectionStart, b: f.selectionEnd } : null;
@@ -170,11 +170,7 @@ const MODES = [
 function renderLobby() {
   const s = S.settings, host = S.hostId === ME.id, H = P(S.hostId), dis = host ? '' : 'disabled';
   const url = location.origin + location.pathname + '#' + S.code;
-  const opts = s.mode === 'bet'
-    ? `<div class="row"><button class="tg" data-act="punish" aria-pressed="${s.punish}" ${dis}>Gage final : le perdant est tiré au sort</button></div>
-      ${s.punish ? `<p class="note">À la fin, les joueurs les moins riches entrent dans un tirage : moins on a de jetons, plus on a de chances d'être tiré.</p>
-      <div class="row" style="margin-top:8px">${s.forfeits.map((f, i) => `<button class="tg" data-act="ff" data-v="${i}" aria-pressed="${f.on}" ${dis}>${esc(f.t)}</button>`).join('')}</div>
-      ${host ? '<div class="ffadd"><input id="ffin" maxlength="60" placeholder="Écrire votre propre gage"><button class="ghost" data-act="addff">Ajouter</button></div>' : ''}` : ''}`
+  const opts = s.mode === 'bet' ? ''
     : '<p class="note" style="margin:0">Chacun choisit son équipe avec le bouton à côté de son nom. Il faut au moins 2 joueurs par équipe.</p>';
   app.innerHTML = `
   <section class="poster"><p class="kick">Code du salon</p><div class="code">${esc(S.code)}</div>
@@ -189,7 +185,7 @@ function renderLobby() {
     <p class="note">${S.players.length < 3 ? 'Les paris commencent à 3 joueurs. ' : ''}Lancez un appel vocal à côté : c'est plus drôle de s'entendre râler.</p></section>
   <section class="poster ${host ? '' : 'ro'}"><h2>Réglages</h2>${host ? '' : `<p class="note" style="margin:0 0 10px">Seul l'hôte, ${esc(H ? H.name : '')}, peut modifier les réglages.</p>`}
     <div class="modes">${MODES.map(x => `<button class="mode" data-act="mode" data-v="${x.id}" aria-pressed="${s.mode === x.id}" ${dis}><b>${x.name}</b><span>${x.d}</span></button>`).join('')}</div>
-    <div class="opt-box">${opts}</div>
+    ${opts ? `<div class="opt-box">${opts}</div>` : ''}
     <p class="lbl" style="margin-top:16px">Nombre de duels</p><div class="row">${[5, 8, 10, 15, 20].map(n => `<button class="tg" data-act="rounds" data-v="${n}" aria-pressed="${s.rounds === n}" ${dis}>${n}</button>`).join('')}</div>
     <p class="lbl" style="margin-top:14px">Familles de mini-jeux</p>
     ${Object.entries(CAT.cats).map(([k, n]) => `<div class="catg ${s.cats.includes(k) ? '' : 'off'}"><button class="tg" data-act="cat" data-v="${k}" aria-pressed="${s.cats.includes(k)}" ${dis}>${esc(n)}</button><ul>${CAT.games.filter(g => g.cat === k).map(g => `<li>${esc(g.name)}</li>`).join('')}</ul></div>`).join('')}
@@ -205,13 +201,10 @@ function renderLobby() {
     },
     color: v => socket.emit('me', { pid: +v, color: true }),
     team: v => socket.emit('me', { pid: +v, team: 1 - P(+v).team }),
-    mode: v => set({ mode: v }), punish: () => set({ punish: !s.punish }), ff: v => set({ ff: +v }),
-    addff: () => { const i = $('#ffin'); if (i.value.trim()) { set({ addff: i.value }); i.value = ''; } },
+    mode: v => set({ mode: v }),
     rounds: v => set({ rounds: +v }), cat: v => set({ cat: v }),
     start: () => socket.emit('start', {}, res => { if (res && res.err) { err = res.err; render(); } else err = ''; }),
   });
-  const ffin = $('#ffin');
-  if (ffin) ffin.addEventListener('keydown', e => { if (e.key === 'Enter') acts.addff(); });
 }
 
 // ---------- paris ----------
@@ -1640,8 +1633,6 @@ function renderFinal() {
   if (S.settings.mode === 'bet') {
     const r = ps.slice().sort((x, y) => y.coins - x.coins || y.wins - x.wins);
     body = `<p class="win" style="--c:${r[0].color}">${esc(r[0].name)} rafle la mise</p><ol class="rank">${r.map(p => `<li>${tag(p)}<b>${plural(p.coins, 'jeton')}</b></li>`).join('')}</ol>`;
-    const d = S.final && S.final.draw;
-    if (d) body += `<div class="draw"><h3>Le tirage du gage</h3><p class="odds">Dans le tirage : ${d.cand.map(x => `${esc(P(x.id).name)} (${x.w} chance${x.w > 1 ? 's' : ''} sur ${d.tot})`).join(', ')}</p><div class="slot" id="slot">?</div><p class="ff" id="ffo"></p></div>`;
   } else {
     const [a, b] = S.teamScore, best = ps.slice().sort((x, y) => y.wins - x.wins)[0];
     body = `<p class="win">${a === b ? 'Égalité parfaite' : `L'équipe ${a > b ? 'A' : 'B'} gagne`}</p>
@@ -1653,20 +1644,6 @@ function renderFinal() {
     <button class="link wide" data-act="leave">Quitter</button></section>`;
   acts.again = () => socket.emit('again');
   acts.lobby = () => socket.emit('lobby');
-  const d = S.final && S.final.draw;
-  if (d) {
-    const ch = P(d.chosen), done = () => { $('#slot').textContent = ch.name; $('#ffo').textContent = 'Son gage : ' + d.forfeit; };
-    if (ui.drawn === 'done') return done();
-    ui.drawn = 'done';
-    let n = 0;
-    const tk = () => {
-      if (!$('#slot') || S.phase !== 'final') return;
-      if (n >= 22) { done(); beep(990, 0.4, 'triangle'); return; }
-      $('#slot').textContent = P(d.cand[n % d.cand.length].id).name; beep(300, 0.03); n++;
-      setTimeout(tk, 60 + n * 14);
-    };
-    setTimeout(tk, 600);
-  }
 }
 
 // ---------- atelier ----------
