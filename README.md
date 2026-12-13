@@ -25,7 +25,7 @@ Les jeux créatifs se départagent au vote des spectateurs, sur des créations a
 
 ## Modes
 
-- **Paris** : 12 jetons chacun. Le mini-jeu du duel est tiré et affiché avant les paris. Les spectateurs misent de 1 à 3 jetons, la cote bouge selon les mises, et le plus riche à la fin gagne.
+- **Paris** : 12 jetons chacun. Le mini-jeu du duel est tiré et affiché avant les paris. Les spectateurs misent de 1 à 3 jetons, la cote bouge selon les mises et c'est la cote à la fermeture des paris qui compte, la même pour tout le monde. Pendant le duel, les spectateurs voient en direct l'écran des deux joueurs (sauf pour les jeux à choix secret). Le plus riche à la fin gagne.
 - **Équipes** : deux équipes. Le mini-jeu est révélé d'abord, puis chaque équipe envoie son champion.
 
 Avant chaque duel, les règles du mini-jeu s'affichent. Le duel ne démarre que quand tout le monde a cliqué « Je suis prêt ». L'hôte peut aussi lancer sans attendre, et le départ se fait automatiquement au bout de 2 minutes. Pendant ce temps, chacun peut essayer le jeu contre un bot.

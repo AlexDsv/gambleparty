@@ -299,10 +299,12 @@ function endDuel(room, w) {
   if (s.mode === 'bet') {
     coins(W, 3, 'victoire du duel');
     coins(L, -1, 'défaite du duel');
+    // Cote finale (à la fermeture des paris) : la même pour tous ceux qui ont misé sur le même joueur
+    const fin = [odds(c, 0), odds(c, 1)];
     c.bets.filter(b => b.side >= 0).forEach(b => {
       const p = byId(room, b.p);
       if (!p) return;
-      if (b.side === w) coins(p, Math.max(1, Math.round(b.stake * (b.odds - 1))), `pari gagné : ${b.stake} misée${b.stake > 1 ? 's' : ''} à ×${fmtO(b.odds)}`);
+      if (b.side === w) coins(p, Math.max(1, Math.round(b.stake * (fin[w] - 1))), `pari gagné : ${b.stake} misée${b.stake > 1 ? 's' : ''} à ×${fmtO(fin[w])}`);
       else coins(p, -b.stake, `pari perdu sur ${L.name}`);
     });
   } else room.teamScore[w]++;
@@ -421,12 +423,12 @@ io.on('connection', socket => {
     if (!room || room.phase !== 'bets' || !data) return;
     const c = room.cur;
     if (me.id === c.a || me.id === c.b || c.bets.some(b => b.p === me.id)) return;
-    if (data.pass) c.bets.push({ p: me.id, side: -1, stake: 0, odds: 0 });
+    if (data.pass) c.bets.push({ p: me.id, side: -1, stake: 0 });
     else {
       const side = data.side === 1 ? 1 : data.side === 0 ? 0 : null;
       const stake = Number.isInteger(data.stake) ? data.stake : 0;
       if (side === null || stake < 1 || stake > Math.min(3, me.coins)) return;
-      c.bets.push({ p: me.id, side, stake, odds: odds(c, side) });
+      c.bets.push({ p: me.id, side, stake });
     }
     if (spectators(room).every(p => c.bets.some(b => b.p === p.id))) return showRules(room);
     send(room);
@@ -493,6 +495,18 @@ io.on('connection', socket => {
     const w = String((data && data.w) || '').slice(0, 40);
     if (g.check(d.priv, w)) { d.subs[i] = { win: true }; io.to(room.code).emit('duel:subbed', { i, r: d.r }); endDuelRound(room); }
     else io.to(room.code).emit('duel:wrong', { i, r: d.r, w });
+  });
+
+  // Écran d'un duelliste, envoyé en direct aux spectateurs (pas à l'adversaire)
+  socket.on('duel:view', v => {
+    if (!room || room.phase !== 'duel' || !v || typeof v.html !== 'string' || v.html.length > 300000) return;
+    const c = room.cur, d = c.duel, i = [c.a, c.b].indexOf(me.id);
+    if (i < 0 || !d || d.state !== 'round' || v.r !== d.r || GAMES[c.gameId].live === false) return;
+    const t = Date.now();
+    if (t - (me.lastView || 0) < 150) return;
+    me.lastView = t;
+    const msg = { i, r: d.r, html: v.html, cls: String(v.cls || '').slice(0, 80), w: +v.w || 600, h: +v.h || 400 };
+    spectators(room).forEach(p => { if (p.socketId) io.to(p.socketId).emit('duel:view', msg); });
   });
 
   socket.on('duel:tap', () => {

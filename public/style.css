@@ -315,3 +315,11 @@ textarea{font-size:15px;min-height:64px;resize:vertical}
 @keyframes pulse{50%{opacity:.55}}
 .nextr{background:#0a0618f0;z-index:5}
 .nextr .kick{margin:0}
+/* écran partagé des spectateurs */
+.live{display:grid;grid-template-columns:1fr 1fr;gap:calc(12px*var(--k))}
+.live[hidden]{display:none}
+.lpane{min-width:0;border:2px solid var(--c);border-radius:18px;background:var(--deep);overflow:hidden;box-shadow:0 0 22px color-mix(in srgb,var(--c) 30%,transparent)}
+.lname{background:var(--c);color:#fff;font-weight:800;padding:6px 12px;font-size:calc(15px*var(--k))}
+.lwin{position:relative;overflow:hidden;min-height:120px}
+.lscale{transform-origin:0 0;pointer-events:none;position:absolute;top:0;left:0;margin:0!important}
+@media (max-width:640px){.live{grid-template-columns:1fr}}
