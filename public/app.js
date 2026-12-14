@@ -211,10 +211,10 @@ function renderLobby() {
 function renderBets() {
   const c = S.cur, A = P(c.a), B = P(c.b), me = P(ME.id), F = [A, B];
   const duelist = c.a === ME.id || c.b === ME.id, mine = c.bets.find(b => b.p === ME.id);
-  const feed = c.bets.filter(b => b.side >= 0).map(b => `<li>${tag(P(b.p))} mise ${plural(b.stake, 'jeton')} sur ${esc(F[b.side].name)} à ×${fmtO(b.odds)}</li>`).join('');
+  const feed = c.bets.filter(b => b.side >= 0).map(b => `<li>${tag(P(b.p))} mise ${plural(b.stake, 'jeton')} sur ${esc(F[b.side].name)}</li>`).join('');
   let panel;
   if (duelist) panel = `<p class="done">Tu es en duel contre ${esc((ME.id === c.a ? B : A).name)} ! Les autres misent sur vous. Juste après les paris, tu pourras relire les règles et t'entraîner contre un bot.</p>`;
-  else if (mine) panel = `<p class="done">${mine.side < 0 ? 'Tu ne mises pas sur ce duel.' : `Mise enregistrée : ${plural(mine.stake, 'jeton')} sur ${esc(F[mine.side].name)} à ×${fmtO(mine.odds)}.`} On attend les autres.</p>`;
+  else if (mine) panel = `<p class="done">${mine.side < 0 ? 'Tu ne mises pas sur ce duel.' : `Mise enregistrée : ${plural(mine.stake, 'jeton')} sur ${esc(F[mine.side].name)} (cote actuelle ×${fmtO(c.odds[mine.side])}, fixée à la fermeture des paris).`} On attend les autres.</p>`;
   else {
     const max = Math.min(3, me.coins);
     if (ui.stake > max) ui.stake = max;
@@ -222,7 +222,7 @@ function renderBets() {
     panel = `<h3>À toi de miser (${plural(me.coins, 'jeton')})</h3>
     <div class="two">${F.map((f, i) => `<button class="fbtn" style="--c:${f.color}" data-act="side" data-v="${i}" aria-pressed="${ui.side === i}"><b>${esc(f.name)}</b><span>cote ×${fmtO(c.odds[i])}</span><small>${plural(c.pools[i], 'jeton')} misé${c.pools[i] > 1 ? 's' : ''}</small></button>`).join('')}</div>
     <p class="lbl">Ta mise</p><div class="coins">${[1, 2, 3].map(n => `<button class="coin" data-act="stake" data-v="${n}" aria-pressed="${ui.stake === n}" ${n > max ? 'disabled' : ''}>${n}</button>`).join('')}</div>
-    ${ui.side != null ? `<p class="gain">Si ${esc(F[ui.side].name)} gagne : +${plural(gain, 'jeton')} à la cote actuelle. Sinon, tu perds ta mise.</p>` : ''}
+    ${ui.side != null ? `<p class="gain">Si ${esc(F[ui.side].name)} gagne : environ +${plural(gain, 'jeton')} à la cote actuelle. La cote retenue est celle à la fermeture des paris, la même pour tout le monde. Sinon, tu perds ta mise.</p>` : ''}
     <button class="go" data-act="bet" ${ui.side == null ? 'disabled' : ''}>Valider la mise</button><button class="ghost wide" data-act="pass">Ne pas miser</button>`;
   }
   // L'épreuve est connue avant de miser
@@ -344,7 +344,52 @@ function nextRoundCountdown(r, wait) {
     for (let k = 1; k < show; k++) later(() => { const e = $('#nrc'); if (!e) return; e.textContent = show - k; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); beep(500); }, k * 1000);
   }, at);
 }
-function stopDuel() { if (!D) return; if (D.clockInt) clearInterval(D.clockInt); if (D.map) { try { D.map.remove(); } catch (e) {} } if (D.eng) D.eng.stop(); D.timers.forEach(clearTimeout); cancelAnimationFrame(D.raf); D = null; }
+// ---- Écran partagé : les spectateurs voient en direct l'écran des deux duellistes ----
+// Côté duelliste : copie de l'arène (les zones de dessin deviennent de petites images) envoyée ~4 fois par seconde
+function liveShot() {
+  const a = arena(); if (!a || !D) return;
+  const cl = a.cloneNode(true);
+  const cvs = a.querySelectorAll('canvas'), out = cl.querySelectorAll('canvas');
+  cvs.forEach((cv, k) => {
+    const im = document.createElement('img'), w = cv.width, h = cv.height;
+    if (w && h) {
+      const sc = Math.min(1, 320 / w), t = document.createElement('canvas');
+      t.width = Math.round(w * sc); t.height = Math.round(h * sc);
+      try { t.getContext('2d').drawImage(cv, 0, 0, t.width, t.height); im.src = t.toDataURL('image/jpeg', 0.6); } catch (e) { /* image d'un autre site : ignorée */ }
+    }
+    im.className = cv.className; im.style.cssText = cv.style.cssText;
+    const r = cv.getBoundingClientRect(); im.style.width = r.width + 'px'; im.style.height = r.height + 'px';
+    out[k].replaceWith(im);
+  });
+  a.querySelectorAll('input').forEach((x, k) => { const y = cl.querySelectorAll('input')[k]; if (y) y.setAttribute('value', x.value); });
+  cl.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  const html = cl.innerHTML;
+  if (html === D.liveLast) return;
+  D.liveLast = html;
+  socket.emit('duel:view', { r: D.r, html, cls: a.className, w: a.clientWidth, h: a.clientHeight });
+}
+function startLive() {
+  stopLive();
+  if (!D || D.local || D.i < 0 || LIB.GAMES[D.g.id].live === false) return;
+  D.liveLast = ''; D.liveInt = setInterval(liveShot, 250);
+}
+function stopLive() { if (D && D.liveInt) { clearInterval(D.liveInt); D.liveInt = 0; } }
+// Côté spectateur : les deux écrans côte à côte, réduits à la taille disponible
+function onView(m) {
+  if (!D || D.i >= 0 || m.r !== D.r) return;
+  const box = $('#live'), a = arena(); if (!box || !a) return;
+  if (box.hidden) {
+    box.innerHTML = [0, 1].map(k => `<div class="lpane" style="--c:${who(k).color}"><div class="lname">${esc(who(k).name)}</div><div class="lwin"><div class="lscale"><p class="hint">En attente de son écran…</p></div></div></div>`).join('');
+    box.hidden = false; a.style.display = 'none';
+  }
+  const pane = box.children[m.i], win = pane.querySelector('.lwin'), sc = pane.querySelector('.lscale');
+  const s = Math.min(1, win.clientWidth / m.w);
+  sc.className = 'lscale ' + m.cls; sc.style.width = m.w + 'px'; sc.style.height = m.h + 'px'; sc.style.transform = `scale(${s})`;
+  win.style.height = m.h * s + 'px';
+  sc.innerHTML = m.html;
+}
+function hideLive() { const box = $('#live'), a = arena(); if (box && !box.hidden) { box.hidden = true; box.innerHTML = ''; } if (a) a.style.display = ''; }
+function stopDuel() { if (!D) return; if (D.clockInt) clearInterval(D.clockInt); stopLive(); if (D.map) { try { D.map.remove(); } catch (e) {} } if (D.eng) D.eng.stop(); D.timers.forEach(clearTimeout); cancelAnimationFrame(D.raf); D = null; }
 const later = (fn, ms) => { D.timers.push(setTimeout(fn, ms)); };
 const loop = fn => { const d = D; const f = () => { if (D !== d) return; if (fn() !== false) d.raf = requestAnimationFrame(f); }; d.raf = requestAnimationFrame(f); };
 const arena = () => $('#arena');
@@ -376,7 +421,7 @@ function mountDuel(box, { gid, A, B, i, local, note, onEnd }) {
   const g = { ...game(gid), id: gid };
   D = { i, A, B, g, local, timers: [], raf: 0, key: null, r: 0, sent: false, eng: null };
   box.innerHTML = `<div class="dhead"><div class="dside ${i === 0 ? 'me' : ''}" style="--c:${A.color}"><span>${esc(A.name)}</span><b id="s0">0</b></div><em>${esc(g.name)}</em><div class="dside ${i === 1 ? 'me' : ''}" style="--c:${B.color}"><span>${esc(B.name)}</span><b id="s1">0</b></div></div>
-    <p class="role">${note}</p><div class="rclock" id="rclock" hidden><i></i><span></span></div><div class="arena" id="arena"></div><div class="dstat"><p id="st0"></p><p id="st1"></p></div>`;
+    <p class="role">${note}</p><div class="rclock" id="rclock" hidden><i></i><span></span></div><div class="arena" id="arena"></div><div class="live" id="live" hidden></div><div class="dstat"><p id="st0"></p><p id="st1"></p></div>`;
   const d = D;
   let n = 3;
   const cd = () => {
@@ -495,11 +540,12 @@ function onPrompt(m) {
   let ms = 0;
   if (G.clock !== false) { try { ms = G.kind === 'tug' ? m.prompt.limit : G.timeout(m.prompt, {}); } catch (e) { ms = 0; } }
   if (ms > 0) startClock(ms); else stopClock();
+  hideLive(); startLive();
 }
 // Vote du public : les deux créations, anonymes, dans un ordre tiré au hasard
 function onVote(m) {
   if (!D) return;
-  stopClock();
+  stopClock(); stopLive(); hideLive();
   D.timers.forEach(clearTimeout); D.timers = []; cancelAnimationFrame(D.raf); D.key = null;
   const a = arena(), isDraw = D.g.id === 'draw';
   const canVote = !D.eng && S && m.voters.includes(ME.id);
@@ -548,7 +594,7 @@ function onEvent(m) { if (D && m.r === D.r && CG[D.g.id].event) CG[D.g.id].event
 function onTug(rope) { if (D && CG[D.g.id].tug) CG[D.g.id].tug(rope); }
 function onRound(m) {
   if (!D) return;
-  stopClock();
+  stopClock(); stopLive(); hideLive();
   D.timers.forEach(clearTimeout); D.timers = []; cancelAnimationFrame(D.raf); D.key = null;
   const a = arena();
   a.classList.remove('tap'); a.onpointerdown = null;
@@ -569,6 +615,7 @@ socket.on('duel:event', m => { if (D && !D.eng) onEvent(m); });
 socket.on('duel:tug', m => { if (D && !D.eng) onTug(m.rope); });
 socket.on('duel:round', m => { if (D && !D.eng) onRound(m); });
 socket.on('duel:vote', m => { if (D && !D.eng) onVote(m); });
+socket.on('duel:view', m => { if (D && !D.eng) onView(m); });
 socket.on('duel:wrong', m => { if (D && !D.eng) onWrong(m); });
 socket.on('duel:secret', m => { if (D && !D.eng && m.r === D.r) onSecret(m.data); });
 socket.on('duel:voted', m => { if (D && !D.eng && m.r === D.r) { const e = $('#vn'); if (e) e.textContent = plural(m.n, 'vote'); } });

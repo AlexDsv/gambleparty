@@ -261,6 +261,7 @@
       bot: p => botReaction(p.gaps.reduce((a, b) => a + b, 0))(),
     },
     tug: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : la corde est déjà visible
       name: 'Tir à la corde', cat: 'speed', kind: 'tug', N: 40, limit: 40000, botRate: 6,
       rules: ['Chaque clic (ou appui sur Espace) tire la corde vers toi.', 'Tape le plus vite possible.', 'Le premier qui amène le nœud jusqu\'à sa ligne gagne. Au bout de 40 secondes, celui qui mène l\'emporte.'],
     },
@@ -281,6 +282,7 @@
       bot() { const ms = 2000 + rnd(7000); return { delay: ms, data: { ms } }; },
     },
     bluff: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : choix secret
       name: 'Le Grand Bluff', cat: 'nerve', target: 2, maxRounds: 8,
       rules: ['Cache en secret 0, 1, 2 ou 3 jetons dans ta main.', 'Devine le total des deux mains (au moins ce que tu caches).', 'Seul celui qui tombe pile marque. Si vous avez juste tous les deux, ou faux tous les deux, personne ne marque. Premier à 2.'],
       prompt() { return { pub: {}, priv: {} }; },
@@ -411,6 +413,7 @@
 
     // ===== Images =====
     geo: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : repère secret
       clock: false, // pas de chrono affiché : compte à rebours intégré
       name: 'Où est-ce ?', cat: 'images', kind: 'image', target: 2, maxRounds: 5,
       rules: ['Une vraie photo prise quelque part dans le monde s\'affiche, la même pour vous deux.', 'Clique sur la carte là où tu penses qu\'elle a été prise, puis valide (35 secondes).', 'Le plus proche de l\'endroit réel marque. Premier à 2.'],
@@ -470,6 +473,7 @@
       bot(p) { const ms = 2200 + rnd(4500); return { delay: ms, data: { ms, i: Math.random() < 0.82 ? p.diff.i : (p.diff.i + 1) % 25 } }; },
     },
     blotto: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : choix secret
       name: 'Bataille de jetons', cat: 'nerve', target: 2, maxRounds: 6,
       rules: ['Trois lots de valeurs différentes sont en jeu.', 'Répartis en secret 10 jetons entre les lots : celui qui en met le plus sur un lot le remporte (égalité : personne).', 'Le plus gros total de valeurs gagnées marque. Premier à 2.'],
       prompt() { const lots = shuffle([1 + rnd(3), 4 + rnd(3), 7 + rnd(3)]); return { pub: { lots }, priv: {} }; },
@@ -509,6 +513,7 @@
       }),
     },
     estimate: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : réponse secrète
       name: 'Estimations', cat: 'brains', target: 3, maxRounds: 8,
       rules: ['Une question de culture générale demande un nombre.', 'Tape ton estimation, puis Entrée.', 'La réponse la plus proche (en pourcentage d\'écart) marque. Premier à 3.'],
       prompt() { const f = pick(FACTS); return { pub: { q: f[0], unit: f[2] }, priv: { a: f[1] } }; },
@@ -597,6 +602,7 @@
       bot(p) { const t = []; for (let k = 0; k < 6; k++) t.push(p.lead + (6 + k) * p.I + (Math.random() - 0.5) * 2 * (40 + rnd(90))); return { delay: p.lead + 12 * p.I + 200, data: { t } }; },
     },
     emoji: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : vote anonyme
       clock: false, // pas de chrono affiché : compte à rebours intégré
       name: 'Mime en emojis', cat: 'creative', kind: 'vote', voteMode: 'guess', voteSec: 30,
       rules: ['Chaque duelliste reçoit en secret un titre (film, série, jeu vidéo ou expression).', 'Tu as 45 secondes pour le faire deviner avec 6 emojis au maximum.', 'Les spectateurs devinent chaque mime parmi 4 titres : celui qui est le mieux deviné gagne le duel.'],
@@ -615,6 +621,7 @@
     },
     // ===== Créatif : le public vote =====
     draw: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : vote anonyme
       clock: false, // pas de chrono affiché : compte à rebours intégré
       name: 'Duel de dessin', cat: 'creative', kind: 'vote', voteSec: 25,
       rules: ['Un sujet s\'affiche, le même pour vous deux.', 'Vous avez 60 secondes pour le dessiner. Les dessins restent anonymes.', 'Les spectateurs votent pour leur dessin préféré : le plus de votes gagne le duel.'],
@@ -671,6 +678,7 @@
       bot(p, priv) { const ms = 1600 + priv.word.length * 170 + rnd(1400); return { delay: ms, data: { ms, w: Math.random() < 0.9 ? priv.word : priv.word.slice(1) } }; },
     },
     dice: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : choix secret
       clock: false, // pas de chrono affiché : temps secret
       name: 'Le Dé maudit', cat: 'nerve', target: 2, maxRounds: 6,
       rules: ['Le dé roule tout seul et chaque lancer s\'ajoute à ton total.', 'Arrête-toi quand tu veux pour garder ton total.', 'Mais si le dé tombe sur 1 avant que tu t\'arrêtes, tu repars avec 0. Le plus gros total marque. Premier à 2.'],
@@ -692,6 +700,7 @@
       bot() { const n = 2 + rnd(5); return { delay: n * 1000 + 300, data: { n } }; },
     },
     rps: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : choix secret
       name: 'Chifoumi', cat: 'nerve', target: 3, maxRounds: 9,
       rules: ['Pierre bat ciseaux, ciseaux bat feuille, feuille bat pierre.', 'Choisis en secret (souris ou touches 1, 2, 3).', 'Le gagnant de la manche marque. Premier à 3.'],
       prompt() { return { pub: {}, priv: {} }; },
@@ -707,6 +716,7 @@
       bot() { return { delay: 1200 + rnd(2500), data: { k: rnd(3) } }; },
     },
     penalty: {
+      live: false, // pas d'écran des joueurs pour les spectateurs : choix secret
       name: 'Tirs au but', cat: 'nerve', target: 3, maxRounds: 10,
       rules: ['À tour de rôle, l\'un tire et l\'autre plonge.', 'Choisis en secret à gauche, au centre ou à droite (souris ou touches 1, 2, 3).', 'Le tireur marque si le gardien plonge du mauvais côté. Premier à 3 buts.'],
       prompt(r) { return { pub: { shooter: r % 2 === 1 ? 0 : 1 }, priv: {} }; },
