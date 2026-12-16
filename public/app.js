@@ -777,7 +777,9 @@ const flagSvg = f => `<svg class="scene" viewBox="0 0 300 200" style="max-width:
 const SHAPES = ['●', '▲', '■', '◆', '★', '✚'], SHCOL = ['#ff4fa3', '#3ff0c3', '#ffc94d', '#5b8cff'];
 const sym = v => `<span style="color:${SHCOL[Math.floor(v / 6)]}">${SHAPES[v % 6]}</span>`;
 const ARROWS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'], ARROW_LABEL = ['Haut', 'Droite', 'Bas', 'Gauche'];
-const arrowSvg = (d, inv) => `<svg viewBox="-50 -50 100 100" width="150" class="pop" style="transform:rotate(${d * 90}deg);filter:drop-shadow(0 0 18px ${inv ? '#ff4fa3' : '#8b5cf6'})" aria-label="Flèche"><path d="M0 -42 L34 0 L12 0 L12 40 L-12 40 L-12 0 L-34 0 Z" fill="${inv ? '#ff4fa3' : '#8b5cf6'}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`;
+// La rotation est faite À L'INTÉRIEUR du dessin (sur le chemin) : l'animation d'apparition « pop » modifie
+// le transform CSS du <svg>, ce qui effaçait la rotation pendant l'animation (la flèche pointait vers le haut).
+const arrowSvg = (d, inv) => `<svg viewBox="-50 -50 100 100" width="150" class="pop" style="width:calc(150px*var(--k));height:auto;filter:drop-shadow(0 0 18px ${inv ? '#ff4fa3' : '#8b5cf6'})" aria-label="Flèche ${ARROW_LABEL[d]}"><path transform="rotate(${d * 90})" d="M0 -42 L34 0 L12 0 L12 40 L-12 40 L-12 0 L-34 0 Z" fill="${inv ? '#ff4fa3' : '#8b5cf6'}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`;
 const cardHtml = (v, hidden) => `<div class="pcard ${hidden ? 'back' : ''}">${hidden ? '' : `<b>${v}</b><span>${v}</span>`}</div>`;
 function strokeCanvas(cv, pts, color, clear) {
   const ctx = cv.getContext('2d'), W = cv.width, k = W / 1000;
