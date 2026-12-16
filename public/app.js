@@ -389,7 +389,18 @@ function onView(m) {
   sc.innerHTML = m.html;
 }
 function hideLive() { const box = $('#live'), a = arena(); if (box && !box.hidden) { box.hidden = true; box.innerHTML = ''; } if (a) a.style.display = ''; }
-function stopDuel() { if (!D) return; if (D.clockInt) clearInterval(D.clockInt); stopLive(); if (D.map) { try { D.map.remove(); } catch (e) {} } if (D.eng) D.eng.stop(); D.timers.forEach(clearTimeout); cancelAnimationFrame(D.raf); D = null; }
+// Photo en plein écran (Où est-ce ?) : un clic ou Échap pour fermer. Le chrono continue derrière.
+function lightbox(src) {
+  closeLightbox();
+  const box = document.createElement('div');
+  box.className = 'lightbox';
+  box.innerHTML = `<img src="${esc(src)}" alt="Photo agrandie" draggable="false"><p>Clique n'importe où ou appuie sur Échap pour revenir à la carte</p>`;
+  box.onclick = closeLightbox;
+  document.body.append(box);
+}
+function closeLightbox() { document.querySelectorAll('.lightbox').forEach(e => e.remove()); }
+addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+function stopDuel() { closeLightbox(); if (!D) return; if (D.clockInt) clearInterval(D.clockInt); stopLive(); if (D.map) { try { D.map.remove(); } catch (e) {} } if (D.eng) D.eng.stop(); D.timers.forEach(clearTimeout); cancelAnimationFrame(D.raf); D = null; }
 const later = (fn, ms) => { D.timers.push(setTimeout(fn, ms)); };
 const loop = fn => { const d = D; const f = () => { if (D !== d) return; if (fn() !== false) d.raf = requestAnimationFrame(f); }; d.raf = requestAnimationFrame(f); };
 const arena = () => $('#arena');
@@ -593,6 +604,7 @@ function onSubbed(m) { if (D && m.r === D.r) stat(m.i, `${tag(who(m.i))} a répo
 function onEvent(m) { if (D && m.r === D.r && CG[D.g.id].event) CG[D.g.id].event(m); }
 function onTug(rope) { if (D && CG[D.g.id].tug) CG[D.g.id].tug(rope); }
 function onRound(m) {
+  closeLightbox();
   if (!D) return;
   stopClock(); stopLive(); hideLive();
   D.timers.forEach(clearTimeout); D.timers = []; cancelAnimationFrame(D.raf); D.key = null;
@@ -1093,10 +1105,10 @@ const CG = {
   zoom: imageGameC('zoom'), blur: imageGameC('blur'), pixel: imageGameC('pixel'),
   geo: {
     prompt(a, p) {
-      a.innerHTML = `<div class="geowrap"><div class="geoleft"><div class="imgbox geoimg" id="gimg"><img src="${esc(p.img)}" alt="Photo à localiser" draggable="false"></div><p class="hint">Touche la photo pour l'agrandir</p></div>
+      a.innerHTML = `<div class="geowrap"><div class="geoleft"><div class="imgbox geoimg" id="gimg"><img src="${esc(p.img)}" alt="Photo à localiser" draggable="false"></div><p class="hint">Clique sur la photo pour l'agrandir</p></div>
         <div class="map" id="gmap"></div></div>
         ${mine() ? `<div class="row" style="justify-content:center"><span class="timer" id="gtm">${p.sec} s</span><button class="go sm" id="gok" style="width:auto;margin:0;padding:10px 22px" disabled>Valider</button></div>` : `<p class="hint">Les duellistes placent leur repère · <span class="timer" id="gtm">${p.sec} s</span></p>`}`;
-      $('#gimg').onclick = () => $('#gimg').classList.toggle('zoomed');
+      $('#gimg').onclick = () => lightbox(p.img);
       let guess = null, marker = null;
       const send = () => { if (D.sent || !mine()) return; if (guess) dsend({ lat: guess.lat, lon: guess.lng }); else dsend({}); const b = $('#gok'); if (b) { b.disabled = true; b.textContent = 'Envoyé'; } };
       countdown('gtm', p.sec, send);
